@@ -156,3 +156,13 @@ test('cost math: missing cached rate falls back to the input rate; inputs are cl
   assert.equal(b.perRequest, 0);
   assert.equal(b.annual, 0);
 });
+
+test('large Kana input tokenizes losslessly in linear time', () => {
+  const ja20k = 'あいうえおかきくけこですますした'.repeat(1250);
+  const t0 = performance.now();
+  const res = tokenize(ja20k, 'cl100k');
+  const elapsed = performance.now() - t0;
+  assert.equal(detokenize(res.tokens), ja20k);
+  assert.ok(res.tokenCount > 5000);
+  assert.ok(elapsed < 250, `Expected linear-time Kana tokenization (<250ms), took ${elapsed.toFixed(1)}ms`);
+});

@@ -1,7 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "estavi-co-uk",
-  "account_id": "15e1c486fa27078e160deaf1e78a278e",
   "main": "worker/index.ts",
   "compatibility_date": "2026-12-04",
   "workers_dev": false,
@@ -23,6 +22,10 @@
       "enabled": true,
       "head_sampling_rate": 1,
       "invocation_logs": true
+    },
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 0.1
     }
   }
 }

@@ -153,6 +153,9 @@ const rssHref = localePath(lang, '/rss.xml');
         <button type="button" class="btn btn-ghost consent-dock__btn" data-consent-decline>
           {consent.essentialLabel}
         </button>
+        <a class="btn btn-ghost consent-dock__btn" href={`${localePath(lang, '/roadmap/')}#privacy`}>
+          {consent.policyLabel}
+        </a>
       </div>
     </div>
     <script>

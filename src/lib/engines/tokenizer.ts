@@ -438,24 +438,34 @@ function splitHan(run: string, p: Params): Array<string | [string, number]> {
   return out;
 }
 
+const KANA_FALLBACK_WORDS = ['です', 'ます', 'した', 'して', 'ない'];
+
 function splitKana(run: string, p: Params): string[] {
   const out: string[] = [];
-  let rest = run;
-  let buf = '';
+  const words = p.kanaWords ? KANA_WORDS : KANA_FALLBACK_WORDS;
+  let i = 0;
+  let buf: string[] = [];
   const flush = () => {
-    if (buf) out.push(...chunk(Array.from(buf), p.kanaChunk));
-    buf = '';
+    if (buf.length) out.push(...chunk(buf, p.kanaChunk));
+    buf = [];
   };
-  while (rest) {
-    const word = p.kanaWords ? KANA_WORDS.find((w) => rest.startsWith(w)) : ['です', 'ます', 'した', 'して', 'ない'].find((w) => rest.startsWith(w));
-    if (word) {
+  while (i < run.length) {
+    let matched: string | undefined;
+    for (const w of words) {
+      if (run.startsWith(w, i)) {
+        matched = w;
+        break;
+      }
+    }
+    if (matched) {
       flush();
-      out.push(word);
-      rest = rest.slice(word.length);
+      out.push(matched);
+      i += matched.length;
     } else {
-      const ch = Array.from(rest)[0];
-      buf += ch;
-      rest = rest.slice(ch.length);
+      const cp = run.codePointAt(i)!;
+      const ch = String.fromCodePoint(cp);
+      buf.push(ch);
+      i += ch.length;
     }
   }
   flush();

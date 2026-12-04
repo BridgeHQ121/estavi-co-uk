@@ -5,6 +5,7 @@ import { formatDate, formatNumber, localePath, type Lang } from '../lib/locales.
 import { fmt, t } from '../lib/i18n/index.ts';
 import { GUIDES, TOOLS, guidePath, toolPath } from '../lib/tools-registry.ts';
 import { webPageNode } from '../lib/schema.ts';
+import { countWords } from '../lib/engines/tokenizer.ts';
 
 interface Props {
   lang: Lang;
@@ -17,7 +18,7 @@ const items = await Promise.all(
   GUIDES.map(async (meta) => {
     const entry = await getEntry('guides', `${lang}/${meta.slug}`);
     if (!entry) throw new Error(`Missing guide ${lang}/${meta.slug}`);
-    const words = (entry.body ?? '').trim().split(/\s+/).filter(Boolean).length;
+    const words = countWords(entry.body ?? '');
     const minutes = Math.max(4, Math.round(words / 180));
     const tool = TOOLS.find((x) => x.id === meta.tool);
     return { meta, entry, minutes, tool };

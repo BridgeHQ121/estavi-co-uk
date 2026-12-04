@@ -42,7 +42,7 @@ export const zh: Dict = {
     engineSource: '引擎源码',
     viewOnGitHub: '在 GitHub 查看',
     externalLink: '（将打开外部网站）',
-    privacy: '完全在浏览器中运行。无需注册，不请求服务器，不使用跟踪 Cookie。',
+    privacy: '工具完全在浏览器本地运行。无需注册、不向服务器发送输入数据，且默认不设置任何跟踪 Cookie（可选分析仅在您同意后加载）。',
     footerAbout: 'Estavi Workshop 是一组开源工具，帮助你理解 AI 与分布式系统究竟如何运作，由 Sina Estavi 在伦敦开发并维护。',
     footerProfiles: '其他平台',
     footerProject: '项目',
@@ -82,7 +82,7 @@ export const zh: Dict = {
     openSourcePoints: [
       '纯 TypeScript 引擎，附单元测试：有限差分梯度检查、RFC 6962 测试向量、分词器校准。',
       '严格的内容安全策略（CSP）：无内联样式，仅有一段带哈希的内联脚本。',
-      '无后端、无账号、无 Cookie：由 Cloudflare 边缘节点提供静态文件。',
+      '无后端、无账号、默认无 Cookie：由 Cloudflare 边缘节点提供静态文件。',
       '支持十种语言，并为波斯语和阿拉伯语提供规范的从右到左排版。',
     ],
     runLocally: '在本地运行',

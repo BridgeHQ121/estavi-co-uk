@@ -80,7 +80,7 @@ const presetKeys = ['audit', 'supply', 'ct'] as const;
         </div>
       </fieldset>
 
-      <ol class="mk-leaf-list" data-mk-leaves aria-label={m.leaves}></ol>
+      <ol class="mk-leaf-list" data-mk-leaves data-clarity-mask="true" aria-label={m.leaves}></ol>
       <div class="mk-leaf-foot">
         <p class="label mk-count" data-mk-count></p>
         <button type="button" class="btn btn-small" data-mk-add>
@@ -145,7 +145,7 @@ const presetKeys = ['audit', 'supply', 'ct'] as const;
 
     <Plate id="mk-proof" title={m.proofTitle} fig="03.4" figLabel={figLabel} class="mk-plate">
       <p class="label mk-proof-for" id="mk-proof-for" data-mk-proof-for>{m.proofHint}</p>
-      <pre class="mk-pre" id="mk-proof-json" tabindex="0" data-mk-proof-json></pre>
+      <pre class="mk-pre" id="mk-proof-json" tabindex="0" data-mk-proof-json data-clarity-mask="true"></pre>
       <div class="btn-row">
         <button type="button" class="btn btn-small" data-mk-copy-proof>{m.copyJson}</button>
         <button type="button" class="btn btn-small" data-mk-download-proof>{d.tokenCost.exportJson}</button>
@@ -160,7 +160,7 @@ const presetKeys = ['audit', 'supply', 'ct'] as const;
     <div class="mk-verifier-grid">
       <div class="field mk-verifier-form">
         <label for="mk-verifier-input">{m.verifierLabel}</label>
-        <textarea id="mk-verifier-input" class="mk-mono" dir="ltr" rows="14" spellcheck="false" autocomplete="off" autocapitalize="off" data-mk-input></textarea>
+        <textarea id="mk-verifier-input" class="mk-mono" dir="ltr" rows="14" maxlength="131072" spellcheck="false" autocomplete="off" autocapitalize="off" data-mk-input data-clarity-mask="true"></textarea>
         <div class="btn-row">
           <button type="button" class="btn btn-primary" data-mk-verify>{m.verify}</button>
           <button type="button" class="btn btn-ghost" data-mk-load>{d.common.reset}</button>

@@ -46,6 +46,7 @@ export function withCharset(contentType: string | null): string | null {
 
 /** Content type for a path, used when the asset layer returns none (and for local QA). */
 export function contentTypeFor(pathname: string): string | null {
+  if (/(^|\/)rss\.xml$/i.test(pathname)) return 'application/rss+xml; charset=utf-8';
   const ext = pathname.toLowerCase().match(/\.[a-z0-9]+$/)?.[0] ?? '';
   const map: Record<string, string> = {
     '.html': 'text/html; charset=utf-8',
@@ -68,10 +69,14 @@ export function contentTypeFor(pathname: string): string | null {
 export const CACHE_IMMUTABLE = 'public, max-age=31536000, immutable';
 export const CACHE_DAY = 'public, max-age=86400';
 export const CACHE_HOUR = 'public, max-age=3600';
+export const CACHE_ERROR = 'public, max-age=60';
 export const CACHE_REVALIDATE = 'public, max-age=0, must-revalidate';
 
-/** Cache-Control chosen from the pathname only, so 200 and 304 responses always agree. */
-export function cacheControlFor(pathname: string): string {
+/** Cache-Control chosen from status and pathname, so 200 and 304 agree while 4xx/5xx are never cached as immutable. */
+export function cacheControlFor(pathname: string, status = 200): string {
+  const effective = status === 304 ? 200 : status;
+  if (effective >= 400) return CACHE_ERROR;
+  if (effective >= 300) return CACHE_HOUR;
   if (pathname.startsWith('/_astro/') || pathname.startsWith('/fonts/')) return CACHE_IMMUTABLE;
   if (pathname.startsWith('/og/') || /^\/(favicon\.(ico|svg)|apple-touch-icon\.png)$/.test(pathname)) return CACHE_DAY;
   if (/\.(xml|txt)$/.test(pathname)) return CACHE_HOUR;
@@ -84,7 +89,8 @@ export function isCrossOriginResource(pathname: string): boolean {
 }
 
 /** Applies every security and caching header. Mutates and returns `headers`. */
-export function applySecurityHeaders(headers: Headers, pathname: string, options: { preview?: boolean } = {}): Headers {
+export function applySecurityHeaders(headers: Headers, pathname: string, options: { preview?: boolean; status?: number } = {}): Headers {
+  const status = options.status ?? 200;
   headers.set('Content-Security-Policy', CSP);
   headers.set('Strict-Transport-Security', 'max-age=63072000; includeSubDomains; preload');
   headers.set('X-Content-Type-Options', 'nosniff');
@@ -95,15 +101,19 @@ export function applySecurityHeaders(headers: Headers, pathname: string, options
   headers.set('X-Frame-Options', 'DENY');
   headers.set('Origin-Agent-Cluster', '?1');
   headers.set('X-Permitted-Cross-Domain-Policies', 'none');
-  headers.set('Cache-Control', cacheControlFor(pathname));
+  headers.set('Cache-Control', cacheControlFor(pathname, status));
   if (options.preview) headers.set('X-Robots-Tag', 'noindex, nofollow');
   headers.delete('X-Powered-By');
   headers.delete('Server');
-  const ct = withCharset(headers.get('Content-Type'));
-  if (ct) headers.set('Content-Type', ct);
-  else {
-    const guessed = contentTypeFor(pathname);
-    if (guessed) headers.set('Content-Type', guessed);
+  if (status >= 200 && status < 300 && /(^|\/)rss\.xml$/i.test(pathname)) {
+    headers.set('Content-Type', 'application/rss+xml; charset=utf-8');
+  } else {
+    const ct = withCharset(headers.get('Content-Type'));
+    if (ct) headers.set('Content-Type', ct);
+    else {
+      const guessed = contentTypeFor(pathname);
+      if (guessed) headers.set('Content-Type', guessed);
+    }
   }
   return headers;
 }

@@ -42,7 +42,7 @@ export const de: Dict = {
     engineSource: 'Quellcode der Engine',
     viewOnGitHub: 'Auf GitHub ansehen',
     externalLink: '(öffnet eine externe Website)',
-    privacy: 'Läuft vollständig in Ihrem Browser. Keine Anmeldung, keine Serveraufrufe, keine Tracking-Cookies.',
+    privacy: 'Alle Werkzeuge laufen lokal in Ihrem Browser. Keine Anmeldung, keine Datenübertragung an Server und standardmäßig keine Cookies (optionale Analyse nur nach Einwilligung).',
     footerAbout: 'Estavi Workshop ist eine Sammlung von Open-Source-Instrumenten, die verständlich machen, wie KI und verteilte Systeme tatsächlich funktionieren. Entwickelt und gepflegt in London von Sina Estavi.',
     footerProfiles: 'Anderswo',
     footerProject: 'Projekt',
@@ -82,7 +82,7 @@ export const de: Dict = {
     openSourcePoints: [
       'Reine TypeScript-Engines mit Unit-Tests: Gradientenprüfung per finiten Differenzen, RFC-6962-Testvektoren, Kalibrierung des Tokenizers.',
       'Strikte Content-Security-Policy ohne Inline-Styles und mit genau einem gehashten Inline-Skript.',
-      'Kein Backend, keine Konten, keine Cookies: statische Dateien, ausgeliefert vom Edge-Netzwerk von Cloudflare.',
+      'Kein Backend, keine Konten, standardmäßig keine Cookies: statische Dateien, ausgeliefert vom Edge-Netzwerk von Cloudflare.',
       'Zehn Sprachen mit korrektem Rechts-nach-links-Layout für Persisch und Arabisch.',
     ],
     runLocally: 'Lokal ausführen',

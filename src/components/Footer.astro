@@ -66,6 +66,7 @@ const profiles = PROFILES.filter((p) => p.id !== 'repo');
     </nav>
     <div class="footer-base">
       <span>{d.common.footerCopyright}</span>
+      <a href={`${localePath(lang, '/roadmap/')}#privacy`}>{consent.policyLabel}</a>
       <button type="button" class="footer-consent-btn" data-consent-open>{consent.manageLabel}</button>
       <span class="ltr">estavi.co.uk</span>
     </div>
