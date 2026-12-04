@@ -42,7 +42,7 @@ export const ja: Dict = {
     engineSource: 'エンジンのソース',
     viewOnGitHub: 'GitHub で見る',
     externalLink: '（外部サイトが開きます）',
-    privacy: 'すべてブラウザー内で動作します。登録不要、サーバー通信なし、トラッキング用クッキー なし。',
+    privacy: 'ツールはすべてブラウザー内でローカル動作します。登録不要、入力データのサーバー送信なし、既定のクッキーなし（任意の分析は同意後のみ読み込みます）。',
     footerAbout: 'Estavi Workshop は、AI と分散システムの仕組みを理解するためのオープンソースのツール集です。ロンドンで Sina Estavi が開発・運営しています。',
     footerProfiles: '外部リンク',
     footerProject: 'プロジェクト',
@@ -82,7 +82,7 @@ export const ja: Dict = {
     openSourcePoints: [
       'ユニットテスト付きの純粋な TypeScript エンジン：有限差分による勾配チェック、RFC 6962 のテストベクター、トークナイザーの較正。',
       'インラインスタイルなし、ハッシュ付きインラインスクリプト 1 つのみの厳格な Content-Security-Policy。',
-      'バックエンドもアカウントも クッキーもなし。Cloudflare のエッジから静的ファイルを配信します。',
+      'バックエンドもアカウントも既定のクッキーもなし。Cloudflare のエッジから静的ファイルを配信します。',
       'ペルシア語とアラビア語の右から左への表示を含む 10 言語に対応。',
     ],
     runLocally: 'ローカルで実行',

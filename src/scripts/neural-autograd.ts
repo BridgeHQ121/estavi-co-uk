@@ -63,8 +63,15 @@ function par(v: number): string {
   return t.startsWith(MINUS) ? `(${t})` : t;
 }
 function sci(v: number): string {
+  if (!Number.isFinite(v)) return '∞';
   if (v === 0) return '0';
   return v.toExponential(1).replace('e-', `e${MINUS}`).replace('e+', 'e');
+}
+
+function fmtMetric(fmt4: Intl.NumberFormat, v: number): string {
+  if (!Number.isFinite(v)) return Number.isNaN(v) ? '—' : v < 0 ? `${MINUS}∞` : '∞';
+  if (Math.abs(v) >= 1e6) return v.toExponential(2).replace('-', MINUS).replace('e-', `e${MINUS}`).replace('e+', 'e');
+  return fmt4.format(v);
 }
 
 /* ---------- Tabs ---------- */
@@ -110,15 +117,18 @@ function lineChart(svg: SVGSVGElement, values: readonly number[], opts: { dots?:
   const T = 12;
   const B = 124;
   clear(svg);
-  const max = Math.max(1e-9, ...values);
-  const n = values.length;
+  const finite = values.filter((v) => Number.isFinite(v));
+  const max = Math.max(1e-9, ...finite);
+  const safe = values.map((v) => (Number.isFinite(v) ? Math.max(0, v) : max));
+  const n = safe.length;
   const x = (i: number) => L + (n <= 1 ? 0 : (i / (n - 1)) * (W - L - R));
-  const y = (v: number) => B - (Math.max(0, v) / max) * (B - T);
+  const y = (v: number) => B - (Math.min(max, Math.max(0, v)) / max) * (B - T);
+  const maxLabel = max >= 1e6 ? sci(max) : max < 10 ? max.toFixed(2) : max.toFixed(0);
   svg.append(
     s('line', { class: 'ag-axis-line', x1: L, y1: T, x2: L, y2: B }),
     s('line', { class: 'ag-axis-line', x1: L, y1: B, x2: W - R, y2: B }),
     s('line', { class: 'ag-grid-line', x1: L, y1: T + (B - T) / 2, x2: W - R, y2: T + (B - T) / 2 }),
-    s('text', { class: 'ag-axis-text', x: L - 6, y: T + 4, 'text-anchor': 'end' }, max < 10 ? max.toFixed(2) : max.toFixed(0)),
+    s('text', { class: 'ag-axis-text', x: L - 6, y: T + 4, 'text-anchor': 'end' }, maxLabel),
     s('text', { class: 'ag-axis-text', x: L - 6, y: B + 4, 'text-anchor': 'end' }, '0'),
     s('text', { class: 'ag-axis-text', x: L, y: H - 6, 'text-anchor': 'start' }, '0'),
     s('text', { class: 'ag-axis-text', x: W - R, y: H - 6, 'text-anchor': 'end' }, `${opts.xLabel ?? ''}${Math.max(0, n - 1)}`),
@@ -127,11 +137,11 @@ function lineChart(svg: SVGSVGElement, values: readonly number[], opts: { dots?:
   // Downsample long histories to at most ~320 points (keeps the last point exact).
   const stride = Math.max(1, Math.ceil(n / 320));
   const pts: string[] = [];
-  for (let i = 0; i < n; i += stride) pts.push(`${x(i).toFixed(1)},${y(values[i]).toFixed(1)}`);
-  if ((n - 1) % stride !== 0) pts.push(`${x(n - 1).toFixed(1)},${y(values[n - 1]).toFixed(1)}`);
+  for (let i = 0; i < n; i += stride) pts.push(`${x(i).toFixed(1)},${y(safe[i]).toFixed(1)}`);
+  if ((n - 1) % stride !== 0) pts.push(`${x(n - 1).toFixed(1)},${y(safe[n - 1]).toFixed(1)}`);
   svg.append(s('polyline', { class: 'ag-line', points: pts.join(' ') }));
-  if (opts.dots && n <= 60) for (let i = 0; i < n; i++) svg.append(s('circle', { class: 'ag-dot', cx: x(i), cy: y(values[i]), r: 3 }));
-  else svg.append(s('circle', { class: 'ag-dot', cx: x(n - 1), cy: y(values[n - 1]), r: 3 }));
+  if (opts.dots && n <= 60) for (let i = 0; i < n; i++) svg.append(s('circle', { class: 'ag-dot', cx: x(i), cy: y(safe[i]), r: 3 }));
+  else svg.append(s('circle', { class: 'ag-dot', cx: x(n - 1), cy: y(safe[n - 1]), r: 3 }));
 }
 
 /* ---------- Mode A: single-neuron inspector ---------- */
@@ -340,14 +350,14 @@ function initInspector(root: HTMLElement, str: Strings, announce: (m: string) =>
     refs.ops.get('o')!.textContent = OPS[4].sym(p.act);
     refs.target.textContent = `y* = ${num(p.target)}`;
     equations(g);
-    out('o').textContent = fmt4.format(g.o.data);
+    out('o').textContent = fmtMetric(fmt4, g.o.data);
     out('o').dataset.value = String(g.o.data);
-    out('loss').textContent = fmt4.format(g.loss.data);
+    out('loss').textContent = fmtMetric(fmt4, g.loss.data);
     out('loss').dataset.value = String(g.loss.data);
     const gap = neuronGradCheck(p);
     // Tolerance scales with the gradients, so very large inputs are not flagged for float rounding.
     const scale = Math.max(1, ...(['x1', 'x2', 'w1', 'w2', 'b'] as const).map((k) => Math.abs(g[k].grad)));
-    const ok = gap < 1e-5 * scale;
+    const ok = Number.isFinite(gap) && gap < 1e-5 * scale;
     const badge = out('gradcheck-badge');
     badge.textContent = ok ? str.pass : str.fail;
     badge.dataset.state = ok ? 'pass' : 'fail';
@@ -395,13 +405,20 @@ function initInspector(root: HTMLElement, str: Strings, announce: (m: string) =>
 
   must('[data-ag-action="neuron-step"]', panel).addEventListener('click', () => {
     const r = neuronStep(p, lr);
-    p = r.next;
+    const clampParam = (v: number, fallback: number) => (Number.isFinite(v) ? Math.max(-1e6, Math.min(1e6, v)) : fallback);
+    p = {
+      ...r.next,
+      w1: clampParam(r.next.w1, p.w1),
+      w2: clampParam(r.next.w2, p.w2),
+      b: clampParam(r.next.b, p.b),
+    };
+    const safeAfter = neuronGraph(p).loss.data;
     steps += 1;
-    history.push(r.after);
+    if (Number.isFinite(safeAfter)) history.push(safeAfter);
     if (history.length > 200) history = history.slice(-200);
-    lastDelta = { before: r.before, after: r.after };
+    lastDelta = { before: r.before, after: safeAfter };
     render();
-    announce(fmt(str.announceStep, { n: steps, before: fmt4.format(r.before), after: fmt4.format(r.after) }));
+    announce(fmt(str.announceStep, { n: steps, before: fmtMetric(fmt4, r.before), after: fmtMetric(fmt4, safeAfter) }));
   });
   must('[data-ag-action="neuron-reset"]', panel).addEventListener('click', () => {
     p = { ...NEURON_DEFAULT };
@@ -528,15 +545,16 @@ function initPlayground(root: HTMLElement, str: Strings, announce: (m: string) =
   const updateNet = () => {
     const weights = model.weights();
     let maxAbs = 1e-9;
-    for (const layer of weights) for (const row of layer) for (const w of row) maxAbs = Math.max(maxAbs, Math.abs(w));
+    for (const layer of weights) for (const row of layer) for (const w of row) if (Number.isFinite(w)) maxAbs = Math.max(maxAbs, Math.abs(w));
     let k = 0;
     for (const layer of weights) {
       for (const row of layer) {
         for (const w of row) {
           const el = edgeEls[k++];
           if (!el) continue;
-          el.setAttribute('stroke-width', (0.5 + 4.5 * (Math.abs(w) / maxAbs)).toFixed(2));
-          el.setAttribute('class', `ag-wedge ${w >= 0 ? 'ag-wedge-pos' : 'ag-wedge-neg'}`);
+          const safeW = Number.isFinite(w) ? w : 0;
+          el.setAttribute('stroke-width', (0.5 + 4.5 * (Math.abs(safeW) / maxAbs)).toFixed(2));
+          el.setAttribute('class', `ag-wedge ${safeW >= 0 ? 'ag-wedge-pos' : 'ag-wedge-neg'}`);
         }
       }
     }
@@ -669,10 +687,20 @@ function initPlayground(root: HTMLElement, str: Strings, announce: (m: string) =
     announce(fmt(str.announceEpoch, { epoch: fmtInt.format(epoch), loss: fmtLoss.format(loss), accuracy: fmtPct.format(accuracy(model, data)) }));
   };
 
-  const step = () => {
+  const step = (): boolean => {
+    const prevParams = model.parameters().map((param) => param.data);
     trainStep(model, data, lr);
+    const nextLoss = lossValue(model, data);
+    const params = model.parameters();
+    if (!Number.isFinite(nextLoss) || params.some((param) => !Number.isFinite(param.data))) {
+      params.forEach((param, idx) => {
+        param.data = prevParams[idx];
+      });
+      return false;
+    }
     epoch += 1;
-    losses.push(lossValue(model, data));
+    losses.push(nextLoss);
+    return true;
   };
 
   const setPlaying = (on: boolean) => {
@@ -697,12 +725,14 @@ function initPlayground(root: HTMLElement, str: Strings, announce: (m: string) =
     }
     const start = performance.now();
     let n = 0;
+    let ok = true;
     do {
-      step();
+      ok = step();
+      if (!ok) break;
       n += 1;
     } while (n < 10 && performance.now() - start < 9 && epoch < runEnd);
     render();
-    if (epoch >= runEnd) pause();
+    if (!ok || epoch >= runEnd) pause();
     else raf = requestAnimationFrame(frame);
   };
 

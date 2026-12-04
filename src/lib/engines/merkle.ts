@@ -29,6 +29,8 @@ export interface TreeOptions {
 
 export const DEFAULT_TREE_OPTIONS: TreeOptions = Object.freeze({ scheme: 'rfc6962', odd: 'promote' });
 export const MAX_LEAVES = 16;
+export const MAX_PROOF_JSON_BYTES = 131_072;
+export const MAX_LEAF_CHARS = 16_384;
 export const LEAF_PREFIX = 0x00;
 export const NODE_PREFIX = 0x01;
 
@@ -280,6 +282,9 @@ export type ParseResult = { ok: true; proof: InclusionProof } | { ok: false; err
 
 /** Parse and validate untrusted proof JSON. Never throws. */
 export function parseProof(json: string): ParseResult {
+  if (typeof json !== 'string' || json.length > MAX_PROOF_JSON_BYTES) {
+    return { ok: false, error: 'invalid-json' };
+  }
   let raw: unknown;
   try {
     raw = JSON.parse(json);
@@ -292,7 +297,7 @@ export function parseProof(json: string): ParseResult {
 export function validateProof(raw: unknown): ParseResult {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ok: false, error: 'not-object' };
   const r = raw as Record<string, unknown>;
-  if (typeof r.leaf !== 'string') return { ok: false, error: 'invalid-leaf' };
+  if (typeof r.leaf !== 'string' || r.leaf.length > MAX_LEAF_CHARS) return { ok: false, error: 'invalid-leaf' };
   if (!isHex64(r.root)) return { ok: false, error: 'invalid-root' };
   const scheme = r.scheme ?? 'rfc6962';
   if (scheme !== 'rfc6962' && scheme !== 'plain') return { ok: false, error: 'invalid-scheme' };

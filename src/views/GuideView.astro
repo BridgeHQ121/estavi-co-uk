@@ -6,6 +6,7 @@ import { fmt, t } from '../lib/i18n/index.ts';
 import { GUIDES, TOOLS, guidePath, toolPath, type GuideSlug } from '../lib/tools-registry.ts';
 import { articleNode } from '../lib/schema.ts';
 import { absoluteUrl } from '../lib/site.ts';
+import { countWords } from '../lib/engines/tokenizer.ts';
 
 interface Props {
   lang: Lang;
@@ -21,7 +22,7 @@ if (!entry) throw new Error(`Missing guide content: ${lang}/${meta.slug}`);
 
 const { Content } = await render(entry);
 const tool = TOOLS.find((x) => x.id === meta.tool);
-const words = (entry.body ?? '').trim().split(/\s+/).filter(Boolean).length;
+const words = countWords(entry.body ?? '');
 const minutes = Math.max(4, Math.round(words / 180));
 const path = guidePath(meta.slug);
 const image = tool ? `/og/${tool.id}.png` : '/og/home.png';

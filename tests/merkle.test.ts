@@ -152,6 +152,8 @@ test('parseProof never throws and rejects malformed input', () => {
     [JSON.stringify({ ...good, leafIndex: 2 }), 'invalid-index'],
     [JSON.stringify({ ...good, leafIndex: -1 }), 'invalid-index'],
     [JSON.stringify({ ...good, scheme: 'md5' }), 'invalid-scheme'],
+    ['x'.repeat(140_000), 'invalid-json'],
+    [JSON.stringify({ ...good, leaf: 'a'.repeat(20_000) }), 'invalid-leaf'],
   ];
   for (const [json, error] of cases) {
     const r = parseProof(json);

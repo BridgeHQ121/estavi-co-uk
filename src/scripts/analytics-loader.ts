@@ -60,42 +60,81 @@ function loadCloudflareBeacon(): void {
   addScript(CF_BEACON_SRC, { 'data-cf-beacon': JSON.stringify({ token: CF_BEACON_TOKEN }) });
 }
 
+function clearAnalyticsCookies(): void {
+  if (typeof document.cookie !== 'string' || !document.cookie) return;
+  const host = location.hostname;
+  const domains = ['', host, `.${host}`];
+  const parts = host.split('.');
+  if (parts.length >= 2) {
+    const parent = parts.slice(-2).join('.');
+    if (!domains.includes(parent)) domains.push(parent, `.${parent}`);
+  }
+  if (parts.length >= 3) {
+    const parent3 = parts.slice(-3).join('.');
+    if (!domains.includes(parent3)) domains.push(parent3, `.${parent3}`);
+  }
+  const names = document.cookie
+    .split(';')
+    .map((pair) => pair.split('=')[0].trim())
+    .filter((name) => /^(_ga($|_)|_gid$|_gat$|_clck$|_clsk$)/.test(name));
+  for (const name of names) {
+    for (const domain of domains) {
+      const domainAttr = domain ? `; domain=${domain}` : '';
+      document.cookie = `${name}=; path=/${domainAttr}; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax; Secure`;
+      document.cookie = `${name}=; path=/${domainAttr}; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax`;
+    }
+  }
+}
+
 function loadOptionalAnalytics(): void {
-  if (GA4_ENABLED && !gaLoaded) {
-    gaLoaded = true;
-    window.dataLayer = window.dataLayer || [];
-    window.gtag = function gtag() {
-      // eslint-disable-next-line prefer-rest-params
-      window.dataLayer?.push(arguments);
-    };
-    window.gtag('consent', 'default', {
-      analytics_storage: 'granted',
-      ad_storage: 'denied',
-      ad_user_data: 'denied',
-      ad_personalization: 'denied',
-    });
-    window.gtag('js', new Date());
-    window.gtag('config', GA4_MEASUREMENT_ID, {
-      anonymize_ip: true,
-      allow_google_signals: false,
-      allow_ad_personalization_signals: false,
-    });
-    addScript(`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(GA4_MEASUREMENT_ID)}`);
+  if (GA4_ENABLED) {
+    if (!gaLoaded) {
+      gaLoaded = true;
+      window.dataLayer = window.dataLayer || [];
+      window.gtag = function gtag() {
+        // eslint-disable-next-line prefer-rest-params
+        window.dataLayer?.push(arguments);
+      };
+      window.gtag('consent', 'default', {
+        analytics_storage: 'granted',
+        ad_storage: 'denied',
+        ad_user_data: 'denied',
+        ad_personalization: 'denied',
+      });
+      window.gtag('js', new Date());
+      window.gtag('config', GA4_MEASUREMENT_ID, {
+        allow_google_signals: false,
+        allow_ad_personalization_signals: false,
+        transport_type: 'beacon',
+      });
+      addScript(`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(GA4_MEASUREMENT_ID)}`);
+    } else if (typeof window.gtag === 'function') {
+      window.gtag('consent', 'update', {
+        analytics_storage: 'granted',
+        ad_storage: 'denied',
+        ad_user_data: 'denied',
+        ad_personalization: 'denied',
+      });
+    }
   }
 
-  if (CLARITY_ENABLED && !clarityLoaded) {
-    clarityLoaded = true;
-    const q: unknown[] = [];
-    const clarity = Object.assign(
-      function clarity() {
-        // eslint-disable-next-line prefer-rest-params
-        q.push(arguments);
-      },
-      { q },
-    );
-    window.clarity = window.clarity || clarity;
-    window.clarity('consentv2', { ad_Storage: 'denied', analytics_Storage: 'granted' });
-    addScript(`https://www.clarity.ms/tag/${encodeURIComponent(CLARITY_PROJECT_ID)}`);
+  if (CLARITY_ENABLED) {
+    if (!clarityLoaded) {
+      clarityLoaded = true;
+      const q: unknown[] = [];
+      const clarity = Object.assign(
+        function clarity() {
+          // eslint-disable-next-line prefer-rest-params
+          q.push(arguments);
+        },
+        { q },
+      );
+      window.clarity = window.clarity || clarity;
+      window.clarity('consentv2', { ad_Storage: 'denied', analytics_Storage: 'granted' });
+      addScript(`https://www.clarity.ms/tag/${encodeURIComponent(CLARITY_PROJECT_ID)}`);
+    } else if (typeof window.clarity === 'function') {
+      window.clarity('consentv2', { ad_Storage: 'denied', analytics_Storage: 'granted' });
+    }
   }
 }
 
@@ -111,6 +150,7 @@ function revokeOptionalConsent(): void {
   if (typeof window.clarity === 'function') {
     window.clarity('consentv2', { ad_Storage: 'denied', analytics_Storage: 'denied' });
   }
+  clearAnalyticsCookies();
 }
 
 export function loadAnalytics(host = location.hostname): void {
@@ -121,13 +161,12 @@ export function loadAnalytics(host = location.hostname): void {
   const closeBtn = dock?.querySelector<HTMLButtonElement>('[data-consent-close]');
   const openBtns = document.querySelectorAll<HTMLButtonElement>('[data-consent-open]');
 
-  const dnt = navigator.doNotTrack === '1';
-  if (isProd && !dnt) {
+  if (isProd) {
     loadCloudflareBeacon();
   }
 
   const saved = readConsent();
-  if (saved === 'accepted' && isProd && !dnt) {
+  if (saved === 'accepted' && isProd) {
     loadOptionalAnalytics();
   }
 
@@ -145,7 +184,7 @@ export function loadAnalytics(host = location.hostname): void {
   acceptBtn?.addEventListener('click', () => {
     writeConsent('accepted');
     hideDock();
-    if (isProd && !dnt) loadOptionalAnalytics();
+    if (isProd) loadOptionalAnalytics();
   });
 
   const chooseEssential = () => {

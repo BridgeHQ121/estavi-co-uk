@@ -44,7 +44,7 @@ export const en = {
     engineSource: 'Engine source',
     viewOnGitHub: 'View on GitHub',
     externalLink: '(opens an external site)',
-    privacy: 'Runs entirely in your browser. No sign-up, no server calls, no tracking cookies.',
+    privacy: 'Instruments run locally in your browser. No sign-up, no input data sent to a server, and no cookies by default (optional analytics load only with your consent).',
     footerAbout: 'Estavi Workshop is a set of open-source instruments for understanding how AI and distributed systems really work, built and maintained in London by Sina Estavi.',
     footerProfiles: 'Elsewhere',
     footerProject: 'Project',
@@ -84,7 +84,7 @@ export const en = {
     openSourcePoints: [
       'Pure TypeScript engines with unit tests: finite-difference gradient checks, RFC 6962 vectors, tokenizer calibration.',
       'Strict Content-Security-Policy with no inline styles and a single hashed inline script.',
-      'No backend, no accounts, no cookies: static files served from Cloudflare’s edge.',
+      'No backend, no accounts, no cookies by default: static files served from Cloudflare’s edge.',
       'Ten languages with proper right-to-left layout for Persian and Arabic.',
     ],
     runLocally: 'Run it locally',

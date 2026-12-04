@@ -76,8 +76,19 @@ export interface CostRow {
 }
 
 /** One row per reference model. Each model counts tokens with its own tokenizer family. */
-export function computeRows(textA: string, textB: string, settings: Readonly<Settings>, rates: Readonly<Record<string, EditableRate>>): CostRow[] {
+export function computeRows(
+  textA: string,
+  textB: string,
+  settings: Readonly<Settings>,
+  rates: Readonly<Record<string, EditableRate>>,
+  precomputed?: Partial<Record<Profile, { a: number; b: number }>>,
+): CostRow[] {
   const counts = new Map<Profile, { a: number; b: number }>();
+  if (precomputed) {
+    for (const [k, v] of Object.entries(precomputed)) {
+      if (v) counts.set(k as Profile, v);
+    }
+  }
   const countsFor = (p: Profile) => {
     let c = counts.get(p);
     if (!c) {
@@ -487,7 +498,11 @@ function init(root: HTMLElement): void {
   }
 
   function renderCost(): void {
-    rows = computeRows(editors.a.value, editors.b.value, settings(), rates);
+    const precomputed =
+      stats.a && stats.b && stats.a.profile === profile && stats.b.profile === profile
+        ? { [profile]: { a: stats.a.tokenCount, b: stats.b.tokenCount } }
+        : undefined;
+    rows = computeRows(editors.a.value, editors.b.value, settings(), rates, precomputed);
     const maxMonthly = Math.max(0, ...rows.map((r) => r.monthlyUsd));
     for (const row of rows) {
       const tr = tbody.querySelector<HTMLTableRowElement>(`tr[data-model="${row.id}"]`);

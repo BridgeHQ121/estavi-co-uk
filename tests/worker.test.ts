@@ -94,3 +94,41 @@ test('all 10 locales format Gregorian calendar dates (never Solar/Islamic Hijri)
     assert.doesNotMatch(formatted, /(1405|۱۴۰۵|1448|١٤٤٨)/);
   }
 });
+
+test('404 responses on /_astro/ and /fonts/ are never cached as immutable', async () => {
+  const res = await handle(
+    new Request('https://estavi.co.uk/_astro/missing.js'),
+    stubEnv(() => new Response('<h1>404</h1>', { status: 404, headers: { 'Content-Type': 'text/html' } })),
+  );
+  assert.equal(res.status, 404);
+  assert.equal(res.headers.get('cache-control'), 'public, max-age=60');
+  assert.equal(res.headers.get('content-type'), 'text/html; charset=utf-8');
+});
+
+test('RSS feeds normalize to application/rss+xml; charset=utf-8', async () => {
+  for (const pathname of ['/rss.xml', '/fa/rss.xml', '/ja/rss.xml']) {
+    const res = await handle(
+      new Request(`https://estavi.co.uk${pathname}`),
+      stubEnv(() => new Response('<rss/>', { status: 200, headers: { 'Content-Type': 'application/xml' } })),
+    );
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get('content-type'), 'application/rss+xml; charset=utf-8', pathname);
+  }
+});
+
+test('HEAD requests omit response body and worker fetch errors return hardened 500', async () => {
+  const head = await handle(
+    new Request('https://estavi.co.uk/', { method: 'HEAD' }),
+    stubEnv(() => new Response('body', { status: 200, headers: { 'Content-Type': 'text/html' } })),
+  );
+  assert.equal(head.status, 200);
+  assert.equal(await head.text(), '');
+
+  const errRes = await handle(
+    new Request('https://estavi.co.uk/'),
+    stubEnv(() => Promise.reject(new Error('boom'))),
+  );
+  assert.equal(errRes.status, 500);
+  assert.equal(errRes.headers.get('cache-control'), 'public, max-age=60');
+  assert.equal(errRes.headers.get('x-frame-options'), 'DENY');
+});

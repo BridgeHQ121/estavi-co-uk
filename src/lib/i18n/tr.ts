@@ -42,7 +42,7 @@ export const tr: Dict = {
     engineSource: 'Motor kaynağı',
     viewOnGitHub: 'GitHub’da görüntüle',
     externalLink: '(harici bir siteyi açar)',
-    privacy: 'Tamamen tarayıcınızda çalışır. Kayıt yok, sunucu çağrısı yok, izleme çerezi yok.',
+    privacy: 'Araçlar tarayıcınızda yerel olarak çalışır. Kayıt yok, sunucuya veri gönderimi yok ve varsayılan çerez yok (isteğe bağlı analitik yalnızca onayınızla yüklenir).',
     footerAbout: 'Estavi Workshop, yapay zekânın ve dağıtık sistemlerin gerçekte nasıl çalıştığını anlamak için hazırlanmış, Londra’da Sina Estavi tarafından geliştirilen ve sürdürülen açık kaynaklı araçlar bütünüdür.',
     footerProfiles: 'Diğer yerler',
     footerProject: 'Proje',
@@ -82,7 +82,7 @@ export const tr: Dict = {
     openSourcePoints: [
       'Birim testli saf TypeScript motorları: sonlu fark gradyan kontrolleri, RFC 6962 test vektörleri, tokenizer kalibrasyonu.',
       'Satır içi stil içermeyen ve tek bir özetli (hash) satır içi betik kullanan sıkı Content-Security-Policy.',
-      'Arka uç yok, hesap yok, çerez yok: Cloudflare’in uç ağından sunulan statik dosyalar.',
+      'Arka uç yok, hesap yok, varsayılan çerez yok: Cloudflare’in uç ağından sunulan statik dosyalar.',
       'Farsça ve Arapça için doğru sağdan sola yerleşimle on dil.',
     ],
     runLocally: 'Yerelde çalıştırın',
