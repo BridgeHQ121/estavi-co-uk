@@ -1,0 +1,105 @@
+---
+import { getEntry, render } from 'astro:content';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { formatDate, formatNumber, localePath, type Lang } from '../lib/locales.ts';
+import { fmt, t } from '../lib/i18n/index.ts';
+import { GUIDES, TOOLS, guidePath, toolPath, type GuideSlug } from '../lib/tools-registry.ts';
+import { articleNode } from '../lib/schema.ts';
+import { absoluteUrl } from '../lib/site.ts';
+
+interface Props {
+  lang: Lang;
+  slug: string;
+}
+const { lang, slug } = Astro.props;
+const d = t(lang);
+const meta = GUIDES.find((g) => g.slug === (slug as GuideSlug));
+if (!meta) throw new Error(`Unknown guide slug: ${slug}`);
+
+const entry = await getEntry('guides', `${lang}/${meta.slug}`);
+if (!entry) throw new Error(`Missing guide content: ${lang}/${meta.slug}`);
+
+const { Content } = await render(entry);
+const tool = TOOLS.find((x) => x.id === meta.tool);
+const words = (entry.body ?? '').trim().split(/\s+/).filter(Boolean).length;
+const minutes = Math.max(4, Math.round(words / 180));
+const path = guidePath(meta.slug);
+const image = tool ? `/og/${tool.id}.png` : '/og/home.png';
+
+const crumbs = [
+  { name: d.common.home, path: localePath(lang, '/') },
+  { name: d.guides.title, path: localePath(lang, '/guides/') },
+  { name: entry.data.title, path: localePath(lang, path) },
+];
+
+const schema = [
+  articleNode({
+    lang,
+    path: localePath(lang, path),
+    headline: entry.data.title,
+    description: entry.data.description,
+    image,
+    published: meta.published,
+    updated: meta.updated,
+    wordCount: words,
+    about: tool && tool.slug ? `${absoluteUrl(localePath(lang, toolPath(tool)))}#app` : undefined,
+  }),
+];
+---
+
+<BaseLayout
+  lang={lang}
+  path={path}
+  title={`${entry.data.title} — Estavi Workshop`}
+  description={entry.data.description}
+  image={image}
+  imageAlt={entry.data.title}
+  ogType="article"
+  schema={schema}
+  crumbs={crumbs}
+  section="guides"
+  published={meta.published}
+  modified={meta.updated}
+>
+  <article>
+    <header class="wrap page-head">
+      <p class="eyebrow label">
+        {tool && <span class="ltr">{`${d.common.figure} ${tool.fig}`}</span>}
+        {tool && ' · '}
+        <span>{d.guides.title}</span>
+      </p>
+      <h1>{entry.data.title}</h1>
+      <p class="lede">{entry.data.dek}</p>
+      <div class="page-meta muted">
+        <span>{`${d.common.published}: ${formatDate(lang, meta.published)}`}</span>
+        <span>{`${d.common.updated}: ${formatDate(lang, meta.updated)}`}</span>
+        <span>{fmt(d.common.minutes, { n: formatNumber(lang, minutes) })}</span>
+      </div>
+    </header>
+
+    <div class="wrap section">
+      <div class="tool-notes-grid">
+        <div class="prose">
+          <Content />
+        </div>
+        <aside class="tool-aside" aria-label={d.guides.relatedTool}>
+          {
+            tool && tool.slug && (
+              <div class="plate stack">
+                <span class="label">{d.guides.relatedTool}</span>
+                <span class="guide-card-title">{d.registry[tool.id].name}</span>
+                <p class="guide-card-dek">{d.registry[tool.id].summary}</p>
+                <a class="btn btn-primary" href={localePath(lang, toolPath(tool))}>
+                  {d.guides.tryIt} <span class="arrow" aria-hidden="true">→</span>
+                </a>
+              </div>
+            )
+          }
+          <a class="btn btn-ghost" href={localePath(lang, '/guides/')}>
+            <span class="arrow" aria-hidden="true">←</span> {d.guides.backToGuides}
+          </a>
+        </aside>
+      </div>
+    </div>
+  </article>
+</BaseLayout>

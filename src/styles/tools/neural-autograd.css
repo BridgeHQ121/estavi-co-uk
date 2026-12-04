@@ -1,0 +1,516 @@
+/*
+ * FIG. 02 — Neural Autograd instrument. Every class is prefixed ag-.
+ * Logical properties only; colours come from the light-dark() tokens in tokens.css.
+ * Plots and formulas stay left-to-right (mathematical orientation) inside RTL pages.
+ */
+
+/* The instrument needs JavaScript; ToolPage shows the noscript note instead. */
+:root:not(.js) .ag {
+  display: none;
+}
+
+.ag {
+  display: grid;
+  gap: var(--space-5);
+  min-inline-size: 0;
+}
+.ag-graph,
+.ag-chart,
+.ag-net {
+  direction: ltr;
+}
+.ag .plate {
+  min-inline-size: 0;
+}
+.ag .plate-title {
+  margin: 0;
+  font-size: var(--step-1);
+  line-height: 1.25;
+}
+.ag-desc {
+  margin-block: 0 var(--space-4);
+  font-size: var(--step--1);
+  max-inline-size: 70ch;
+}
+
+/* ---------- Tabs ---------- */
+.ag-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 18rem));
+  gap: var(--space-2);
+  border-block-end: 1px solid var(--rule);
+}
+.ag-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  flex-wrap: wrap;
+  min-inline-size: 0;
+  min-block-size: 48px;
+  padding-block: var(--space-2);
+  padding-inline: var(--space-4);
+  margin-block-end: -1px;
+  border: 1px solid var(--rule);
+  border-block-end: 3px solid transparent;
+  border-start-start-radius: var(--radius);
+  border-start-end-radius: var(--radius);
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font: inherit;
+  font-size: var(--step-0);
+  font-weight: 600;
+  text-align: start;
+  cursor: pointer;
+}
+.ag-tab:hover {
+  color: var(--ink);
+  background: var(--surface);
+}
+.ag-tab[aria-selected='true'] {
+  background: var(--surface);
+  color: var(--ink);
+  border-block-end-color: var(--signal);
+}
+.ag-tab-fig {
+  color: var(--signal-ink);
+}
+/* Math symbols inside small-caps labels keep their case (o is not O). */
+.ag .label > .ltr {
+  text-transform: none;
+}
+.ag-tab:focus-visible {
+  outline-offset: -3px;
+}
+
+.ag-panel {
+  display: grid;
+  gap: var(--space-5);
+  min-inline-size: 0;
+}
+.ag-panel[hidden] {
+  display: none;
+}
+.ag-panel:focus-visible {
+  outline-offset: 4px;
+}
+
+/* ---------- Inspector inputs ---------- */
+.ag-param-grid {
+  display: grid;
+  gap: var(--space-3);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 8.5rem), 1fr));
+  align-items: end;
+}
+.ag-field > label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-1);
+}
+.ag-sym {
+  font-family: var(--font-mono);
+  font-size: var(--step-0);
+  font-weight: 600;
+  color: var(--ink);
+}
+.ag input[type='number'] {
+  direction: ltr;
+  text-align: start;
+}
+.ag-trainable input {
+  border-inline-start: 3px solid var(--signal);
+}
+
+.ag-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin-block-start: var(--space-5);
+  padding-block-start: var(--space-4);
+  border-block-start: 1px dashed var(--rule);
+}
+
+/* ---------- Readouts ---------- */
+.ag-readouts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-5);
+  margin: 0;
+}
+.ag-readouts > div {
+  display: grid;
+  gap: 2px;
+  min-inline-size: 0;
+}
+.ag-readouts dt {
+  margin: 0;
+}
+.ag-readouts dd {
+  margin: 0;
+  font-size: var(--step-1);
+  font-weight: 600;
+  color: var(--ink);
+  direction: ltr;
+  unicode-bidi: isolate;
+  text-align: start;
+}
+:root[dir='rtl'] .ag-readouts dd {
+  text-align: end;
+}
+.ag-readout-wide dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--step--1);
+  font-weight: 400;
+}
+.ag-badge {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 28px;
+  padding-inline: var(--space-2);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius);
+  font-family: var(--font-mono);
+  font-size: var(--step--2);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  gap: var(--space-2);
+  background: var(--surface);
+}
+/* State colour on the plain surface (a tinted wash would drop the text below 4.5:1). */
+.ag-badge::before {
+  content: '';
+  inline-size: 0.5rem;
+  block-size: 0.5rem;
+  background: currentColor;
+}
+.ag-badge[data-state='pass'] {
+  color: var(--ok);
+  border-color: var(--ok);
+}
+.ag-badge[data-state='fail'] {
+  color: var(--bad);
+  border-color: var(--bad);
+}
+.ag-detail {
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+/* ---------- Computational graph ---------- */
+.ag-scroll {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  direction: ltr;
+  border: 1px solid var(--rule);
+  background: var(--surface-sunk);
+  padding: var(--space-3);
+}
+.ag-graph {
+  inline-size: 100%;
+  min-inline-size: 860px;
+  block-size: auto;
+  font-family: var(--font-mono);
+}
+.ag-edge-line {
+  fill: none;
+  stroke: var(--rule-strong);
+  stroke-width: 1.5;
+}
+.ag-op {
+  fill: var(--surface-2);
+  stroke: var(--rule-strong);
+  stroke-width: 1.2;
+}
+.ag-op-text {
+  fill: var(--ink-2);
+  font-size: 10px;
+  font-weight: 600;
+}
+.ag-const-text {
+  fill: var(--muted);
+  font-size: 12px;
+}
+.ag-node-box {
+  fill: var(--surface);
+  stroke: var(--rule-strong);
+  stroke-width: 1;
+}
+.ag-node-param .ag-node-box {
+  stroke: var(--ink-2);
+}
+.ag-node-loss .ag-node-box {
+  stroke: var(--ink);
+  stroke-width: 1.6;
+}
+.ag-node-tick {
+  fill: var(--signal);
+}
+.ag-node-label {
+  fill: var(--muted);
+  font-size: 13px;
+}
+.ag-node-rule {
+  stroke: var(--rule);
+  stroke-width: 1;
+}
+.ag-node-value {
+  fill: var(--ink);
+  font-size: 15px;
+  font-weight: 600;
+}
+.ag-node-grad {
+  fill: var(--path);
+  font-size: 12px;
+}
+
+/* ---------- Legends ---------- */
+.ag-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--step--1);
+  color: var(--ink-2);
+}
+.ag-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.ag-key {
+  display: inline-block;
+  flex: none;
+  inline-size: 0.9rem;
+  block-size: 0.9rem;
+  border: 1.5px solid var(--rule-strong);
+  background: var(--surface);
+}
+.ag-key-value {
+  border-color: var(--ink);
+}
+.ag-key-grad {
+  border-color: var(--path);
+  background: var(--path-wash);
+}
+.ag-key-param {
+  border-inline-start: 4px solid var(--signal);
+}
+.ag-key-pos,
+.ag-key-neg {
+  block-size: 0;
+  inline-size: 1.4rem;
+  border: 0;
+  border-block-start: 3px solid var(--pos);
+  background: none;
+}
+.ag-key-neg {
+  border-block-start-color: var(--neg);
+}
+.ag-key-class-pos {
+  border-radius: 50%;
+  border-color: var(--surface);
+  background: var(--pos);
+}
+.ag-key-class-neg {
+  border-color: var(--surface);
+  background: var(--neg);
+}
+
+/* ---------- Equations and step history ---------- */
+.ag-duo,
+.ag-play-grid {
+  display: grid;
+  gap: var(--space-5);
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+@media (min-width: 960px) {
+  .ag-duo {
+    grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+  }
+  .ag-play-grid {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  }
+}
+.ag-eq-groups {
+  display: grid;
+  gap: var(--space-4);
+}
+.ag-eq-title {
+  margin: 0 0 var(--space-2);
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.ag-eq {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ag-eq li {
+  padding-block: var(--space-1);
+  border-block-end: 1px dotted var(--rule);
+}
+.ag-eq code {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: var(--step--1);
+  line-height: 1.55;
+  color: var(--ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+.ag-delta {
+  margin: 0 0 var(--space-3);
+  font-size: var(--step-0);
+  font-weight: 600;
+  color: var(--ink);
+  text-align: start;
+}
+.ag-chart {
+  inline-size: 100%;
+  block-size: auto;
+  font-family: var(--font-mono);
+}
+.ag-axis-line {
+  stroke: var(--rule-strong);
+  stroke-width: 1;
+}
+.ag-grid-line {
+  stroke: var(--rule);
+  stroke-width: 1;
+  stroke-dasharray: 3 4;
+}
+.ag-axis-text {
+  fill: var(--muted);
+  font-size: 11px;
+}
+.ag-line {
+  fill: none;
+  stroke: var(--path);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.ag-dot {
+  fill: var(--signal);
+  stroke: var(--surface);
+  stroke-width: 1.5;
+}
+
+/* ---------- Playground controls ---------- */
+.ag-strip {
+  display: grid;
+  gap: var(--space-4);
+}
+.ag-strip-fields {
+  display: grid;
+  gap: var(--space-3) var(--space-4);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr));
+  align-items: end;
+}
+.ag-lr-field > label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-2);
+}
+.ag-lr-out {
+  margin-inline-start: auto;
+  font-size: var(--step-0);
+  color: var(--ink);
+}
+.ag select[dir='ltr'] {
+  font-family: var(--font-mono);
+}
+.ag-strip-run {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+.ag-play-btn {
+  min-inline-size: 7rem;
+}
+.ag-hint {
+  margin: 0;
+  font-size: var(--step--1);
+}
+
+/* ---------- Playground figures ---------- */
+.ag-canvas-wrap {
+  direction: ltr;
+  max-inline-size: 560px;
+  border: 1px solid var(--rule-strong);
+  background: var(--surface);
+}
+.ag-canvas {
+  inline-size: 100%;
+  block-size: auto;
+  aspect-ratio: 1;
+}
+.ag-play-side {
+  display: grid;
+  gap: var(--space-5);
+  min-inline-size: 0;
+}
+.ag-net {
+  inline-size: 100%;
+  block-size: auto;
+  font-family: var(--font-mono);
+}
+.ag-wedge {
+  stroke: var(--rule-strong);
+  stroke-linecap: round;
+  opacity: 0.85;
+}
+.ag-wedge-pos {
+  stroke: var(--pos);
+}
+.ag-wedge-neg {
+  stroke: var(--neg);
+}
+.ag-unit {
+  fill: var(--surface);
+  stroke: var(--ink-2);
+  stroke-width: 1.5;
+}
+.ag-unit-in,
+.ag-unit-out {
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+.ag-unit-out {
+  fill: var(--signal-wash);
+}
+.ag-unit-text {
+  fill: var(--ink-2);
+  font-size: 13px;
+}
+
+@media (max-width: 520px) {
+  .ag-actions,
+  .ag-strip-run {
+    align-items: stretch;
+  }
+  .ag-actions .btn-row,
+  .ag-strip-run .btn-row {
+    inline-size: 100%;
+  }
+  .ag-actions .btn,
+  .ag-strip-run .btn {
+    flex: 1 1 auto;
+  }
+}

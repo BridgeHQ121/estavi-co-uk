@@ -1,0 +1,162 @@
+---
+/**
+ * The single page shell. Owns <head> (SEO, social, hreflang, JSON-LD), the inline theme script
+ * (the only inline script on the site, allowed by its CSP hash), header, footer and the one
+ * site-wide module script. No inline styles anywhere: all CSS ships as files under /_astro/.
+ */
+import '@fontsource-variable/archivo/wdth.css';
+import '@fontsource-variable/vazirmatn/wght.css';
+import '@fontsource/ibm-plex-mono/400.css';
+import '@fontsource/ibm-plex-mono/500.css';
+import '@fontsource/ibm-plex-sans-arabic/400.css';
+import '@fontsource/ibm-plex-sans-arabic/500.css';
+import '@fontsource/ibm-plex-sans-arabic/600.css';
+import '../styles/tokens.css';
+import '../styles/base.css';
+
+import Header from '../components/Header.astro';
+import Footer from '../components/Footer.astro';
+import Breadcrumbs from '../components/Breadcrumbs.astro';
+import { LANGS, LOCALES, DEFAULT_LANG, localePath, type Lang } from '../lib/locales.ts';
+import { t } from '../lib/i18n/index.ts';
+import { THEME_SCRIPT } from '../lib/csp.ts';
+import { BING_VERIFY_META } from '../lib/analytics.ts';
+import { CONSENT_COPY } from '../lib/consent-copy.ts';
+import { AUTHOR_NAME, SITE_NAME, absoluteUrl } from '../lib/site.ts';
+import { breadcrumbNode, graph, websiteNode, type Crumb } from '../lib/schema.ts';
+import { serializeJsonLd } from '../lib/xml.ts';
+
+export type Section = 'home' | 'tools' | 'guides' | 'roadmap' | 'none';
+
+interface Props {
+  lang: Lang;
+  /** Language-neutral path, e.g. '/tools/token-cost/'. */
+  path: string;
+  title: string;
+  description: string;
+  /** Social card under /og/, e.g. '/og/home.png'. */
+  image?: string;
+  imageAlt?: string;
+  ogType?: 'website' | 'article';
+  /** Page entity nodes for the JSON-LD @graph (WebSite, Person and BreadcrumbList are added here). */
+  schema?: Record<string, unknown>[];
+  crumbs?: Crumb[];
+  section?: Section;
+  noindex?: boolean;
+  published?: string;
+  modified?: string;
+}
+
+const {
+  lang,
+  path,
+  title,
+  description,
+  image = '/og/home.png',
+  imageAlt = SITE_NAME,
+  ogType = 'website',
+  schema = [],
+  crumbs = [],
+  section = 'none',
+  noindex = false,
+  published,
+  modified,
+} = Astro.props;
+
+const locale = LOCALES[lang];
+const d = t(lang);
+const consent = CONSENT_COPY[lang];
+const canonical = absoluteUrl(localePath(lang, path));
+const alternates = noindex ? [] : LANGS.map((l) => ({ hreflang: LOCALES[l].tag, href: absoluteUrl(localePath(l, path)) }));
+const xDefault = absoluteUrl(localePath(DEFAULT_LANG, path));
+const ogImage = absoluteUrl(image);
+const ld = noindex ? null : graph(websiteNode(lang, d.meta.siteDescription), ...schema, ...(crumbs.length > 1 ? [breadcrumbNode(crumbs)] : []));
+const rssHref = localePath(lang, '/rss.xml');
+---
+
+<!doctype html>
+<html lang={locale.tag} dir={locale.dir} data-script={locale.script} data-intl={locale.intl}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <script is:inline set:html={THEME_SCRIPT}></script>
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <meta name="author" content={AUTHOR_NAME} />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#f3f4f2" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0e0f10" media="(prefers-color-scheme: dark)" />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
+    {noindex ? <meta name="robots" content="noindex, follow" /> : <meta name="robots" content="index, follow, max-image-preview:large" />}
+    {BING_VERIFY_META && <meta name="msvalidate.01" content={BING_VERIFY_META} />}
+    {!noindex && <link rel="canonical" href={canonical} />}
+    {alternates.map((a) => <link rel="alternate" hreflang={a.hreflang} href={a.href} />)}
+    {!noindex && <link rel="alternate" hreflang="x-default" href={xDefault} />}
+    <link rel="alternate" type="application/rss+xml" title={d.meta.rssTitle} href={rssHref} />
+    <link rel="icon" href="/favicon.ico" sizes="32x32" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+
+    <meta property="og:type" content={ogType} />
+    <meta property="og:site_name" content={SITE_NAME} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={ogImage} />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content={imageAlt} />
+    <meta property="og:locale" content={locale.og} />
+    {!noindex && LANGS.filter((l) => l !== lang).map((l) => <meta property="og:locale:alternate" content={LOCALES[l].og} />)}
+    {published && <meta property="article:published_time" content={published} />}
+    {modified && <meta property="article:modified_time" content={modified} />}
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:site" content="@SinaEstavi" />
+    <meta name="twitter:creator" content="@SinaEstavi" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={ogImage} />
+    <meta name="twitter:image:alt" content={imageAlt} />
+    {ld && <script type="application/ld+json" set:html={serializeJsonLd(ld)}></script>}
+  </head>
+  <body>
+    <a class="skip-link" href="#main">{d.common.skip}</a>
+    <Header lang={lang} path={path} section={section} />
+    <main id="main" tabindex="-1">
+      {crumbs.length > 1 && <Breadcrumbs lang={lang} crumbs={crumbs} />}
+      <slot />
+    </main>
+    <Footer lang={lang} path={path} />
+    <div
+      class="consent-dock"
+      data-consent-dock
+      role="region"
+      aria-label={consent.regionLabel}
+      hidden
+    >
+      <div class="consent-dock__head">
+        <p class="consent-dock__text">{consent.summary}</p>
+        <button
+          type="button"
+          class="consent-dock__close"
+          data-consent-close
+          aria-label={consent.closeLabel}
+        >
+          <span aria-hidden="true">×</span>
+        </button>
+      </div>
+      <div class="consent-dock__actions">
+        <button type="button" class="btn btn-primary consent-dock__btn" data-consent-accept>
+          {consent.acceptLabel}
+        </button>
+        <button type="button" class="btn btn-ghost consent-dock__btn" data-consent-decline>
+          {consent.essentialLabel}
+        </button>
+      </div>
+    </div>
+    <script>
+      import '../scripts/site.ts';
+    </script>
+  </body>
+</html>

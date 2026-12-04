@@ -1,0 +1,13 @@
+---
+import ToolPage from '../../../views/ToolPage.astro';
+import { NON_DEFAULT_LANGS, type Lang } from '../../../lib/locales.ts';
+import { LIVE_TOOLS } from '../../../lib/tools-registry.ts';
+
+export function getStaticPaths() {
+  return NON_DEFAULT_LANGS.flatMap((lang) => LIVE_TOOLS.map((tool) => ({ params: { lang, tool: tool.slug } })));
+}
+const { tool } = Astro.params;
+const lang = Astro.params.lang as Lang;
+---
+
+<ToolPage lang={lang} slug={tool} />

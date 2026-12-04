@@ -1,0 +1,11 @@
+---
+import HomeView from '../../views/HomeView.astro';
+import { NON_DEFAULT_LANGS, type Lang } from '../../lib/locales.ts';
+
+export function getStaticPaths() {
+  return NON_DEFAULT_LANGS.map((lang) => ({ params: { lang } }));
+}
+const lang = Astro.params.lang as Lang;
+---
+
+<HomeView lang={lang} />

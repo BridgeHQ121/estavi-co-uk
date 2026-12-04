@@ -1,0 +1,73 @@
+---
+import BrandMark from './BrandMark.astro';
+import { LANGS, LOCALES, localePath, type Lang } from '../lib/locales.ts';
+import { t } from '../lib/i18n/index.ts';
+import { CONSENT_COPY } from '../lib/consent-copy.ts';
+import { LICENSE_URL, PROFILES, REPO_URL, SITE_NAME } from '../lib/site.ts';
+
+interface Props {
+  lang: Lang;
+  path: string;
+}
+const { lang, path } = Astro.props;
+const d = t(lang);
+const consent = CONSENT_COPY[lang];
+const profiles = PROFILES.filter((p) => p.id !== 'repo');
+---
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="footer-grid">
+      <div class="footer-about">
+        <p class="cluster">
+          <BrandMark />
+          <span class="brand-name">{SITE_NAME}</span>
+        </p>
+        <p>{d.common.footerAbout}</p>
+        <p class="muted">{d.common.privacy}</p>
+      </div>
+      <nav aria-labelledby="footer-project">
+        <h2 class="label" id="footer-project">{d.common.footerProject}</h2>
+        <ul>
+          <li><a href={REPO_URL} rel="noopener"><span class="ltr">GitHub · estavi-co-uk</span></a></li>
+          <li><a href={LICENSE_URL} rel="license noopener">{d.common.footerLicence}</a></li>
+          <li><a href={localePath(lang, '/roadmap/')}>{d.common.footerRoadmap}</a></li>
+          <li><a href={localePath(lang, '/guides/')}>{d.common.allGuides}</a></li>
+          <li><a href={localePath(lang, '/rss.xml')} type="application/rss+xml">{d.common.footerRss}</a></li>
+        </ul>
+      </nav>
+      <nav aria-labelledby="footer-profiles">
+        <h2 class="label" id="footer-profiles">{d.common.footerProfiles}</h2>
+        <ul>
+          {
+            profiles.map((p) => (
+              <li>
+                <a href={p.url} rel="me noopener">
+                  <span class="ltr">{p.label}</span>
+                </a>
+              </li>
+            ))
+          }
+        </ul>
+      </nav>
+    </div>
+    <nav class="footer-langs" aria-label={d.common.language}>
+      <ul>
+        {
+          LANGS.map((l) => (
+            <li>
+              <a href={localePath(l, path)} hreflang={LOCALES[l].tag} lang={LOCALES[l].tag} aria-current={l === lang ? 'true' : undefined}>
+                {LOCALES[l].native}
+              </a>
+            </li>
+          ))
+        }
+      </ul>
+    </nav>
+    <div class="footer-base">
+      <span>{d.common.footerCopyright}</span>
+      <button type="button" class="footer-consent-btn" data-consent-open>{consent.manageLabel}</button>
+      <span class="ltr">estavi.co.uk</span>
+    </div>
+  </div>
+</footer>

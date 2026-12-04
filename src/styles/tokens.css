@@ -1,0 +1,121 @@
+/*
+ * Estavi Workshop — design tokens.
+ * Concept: a precision instrument maker's bench. Graph-paper ground, ruled plates with crop marks,
+ * one signal colour (instrument orange) and four functional colours that always mean the same thing:
+ *   blue = path / active selection · amber = sibling / caution · green = verified · crimson = changed / error.
+ * Light and dark are both first-class; `light-dark()` resolves every token from `color-scheme`.
+ */
+:root {
+  color-scheme: light dark;
+
+  /* Ground and ink */
+  --bg: light-dark(#f3f4f2, #0e0f10);
+  --bg-grid: light-dark(rgb(17 19 21 / 0.045), rgb(236 237 234 / 0.05));
+  --bg-grid-major: light-dark(rgb(17 19 21 / 0.075), rgb(236 237 234 / 0.085));
+  --surface: light-dark(#ffffff, #16181a);
+  --surface-2: light-dark(#f8f9f7, #1c1f21);
+  --surface-sunk: light-dark(#eceeeb, #0a0b0c);
+  --ink: light-dark(#111315, #ecedea);
+  --ink-2: light-dark(#2b2f33, #c9ccc8);
+  --muted: light-dark(#5b6168, #9aa0a6);
+  --rule: light-dark(#d5d8d6, #2a2d30);
+  --rule-strong: light-dark(#a9aeac, #4a4f53);
+
+  /* Signal */
+  --signal: light-dark(#ff5a1f, #ff6a2b);
+  --signal-ink: light-dark(#b93a0b, #ff8a57);
+  --signal-wash: light-dark(rgb(255 90 31 / 0.1), rgb(255 106 43 / 0.14));
+  --on-signal: #111315;
+
+  /* Functional */
+  --path: light-dark(#1f5fd1, #6ea1ff);
+  --path-wash: light-dark(rgb(31 95 209 / 0.1), rgb(110 161 255 / 0.16));
+  --sibling: light-dark(#8a5a12, #f2b24b);
+  --sibling-fill: light-dark(#f2a93b, #f2b24b);
+  --sibling-wash: light-dark(rgb(242 169 59 / 0.16), rgb(242 178 75 / 0.16));
+  --ok: light-dark(#1e7f4f, #3dd68c);
+  --ok-wash: light-dark(rgb(30 127 79 / 0.1), rgb(61 214 140 / 0.14));
+  --bad: light-dark(#c0182f, #ff5468);
+  --bad-wash: light-dark(rgb(192 24 47 / 0.09), rgb(255 84 104 / 0.15));
+  --pos: light-dark(#1f5fd1, #6ea1ff);
+  --neg: light-dark(#c0182f, #ff5468);
+
+  /* Token chip palette (6 hues that stay legible as text on both grounds) */
+  --chip-1: light-dark(#dfe9fb, #1d2b45);
+  --chip-2: light-dark(#fde3d6, #45261a);
+  --chip-3: light-dark(#dcf1e5, #173527);
+  --chip-4: light-dark(#f8ebcf, #3d3018);
+  --chip-5: light-dark(#ebe1f5, #2e2440);
+  --chip-6: light-dark(#e1eef0, #1a3236);
+  --chip-cont: light-dark(#eceeeb, #26292c);
+
+  /* Type */
+  --font-sans: 'Archivo Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+  --font-display: var(--font-sans);
+  --display-stretch: 118%;
+  --label-stretch: 82%;
+  --label-tracking: 0.08em;
+  --label-transform: uppercase;
+
+  --step--2: 0.75rem;
+  --step--1: 0.875rem;
+  --step-0: 1rem;
+  --step-1: clamp(1.125rem, 1.05rem + 0.35vw, 1.3rem);
+  --step-2: clamp(1.35rem, 1.2rem + 0.8vw, 1.8rem);
+  --step-3: clamp(1.7rem, 1.35rem + 1.6vw, 2.6rem);
+  --step-4: clamp(2.1rem, 1.5rem + 3vw, 4.4rem);
+  --leading: 1.6;
+
+  /* Space and shape */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+  --space-8: 4.5rem;
+  --radius: 2px;
+  --wrap: 1240px;
+  --gutter: clamp(1rem, 4vw, 2.5rem);
+  --focus: 0 0 0 2px var(--bg), 0 0 0 4px var(--path);
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}
+
+/* Script-specific stacks. Persian and Arabic get their own faces and a slightly larger size;
+   CJK uses the platform's native fonts (no downloads) after Archivo for Latin runs. */
+:root[data-script='persian'] {
+  --font-sans: 'Vazirmatn Variable', 'Archivo Variable', ui-sans-serif, system-ui, sans-serif;
+  --display-stretch: 100%;
+  --label-stretch: 100%;
+  --label-tracking: 0;
+  --label-transform: none;
+  --leading: 1.85;
+}
+:root[data-script='arabic'] {
+  --font-sans: 'IBM Plex Sans Arabic', 'Archivo Variable', ui-sans-serif, system-ui, sans-serif;
+  --display-stretch: 100%;
+  --label-stretch: 100%;
+  --label-tracking: 0;
+  --label-transform: none;
+  --leading: 1.85;
+}
+:root[data-script='cjk-sc'] {
+  --font-sans: 'Archivo Variable', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Source Han Sans SC', ui-sans-serif, system-ui, sans-serif;
+  --display-stretch: 100%;
+  --label-tracking: 0.02em;
+  --leading: 1.75;
+}
+:root[data-script='cjk-jp'] {
+  --font-sans: 'Archivo Variable', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic UI', 'Yu Gothic', 'Meiryo', 'Noto Sans CJK JP', 'Source Han Sans JP', ui-sans-serif, system-ui, sans-serif;
+  --display-stretch: 100%;
+  --label-tracking: 0.02em;
+  --leading: 1.8;
+}

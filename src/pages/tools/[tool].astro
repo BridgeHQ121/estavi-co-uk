@@ -1,0 +1,11 @@
+---
+import ToolPage from '../../views/ToolPage.astro';
+import { LIVE_TOOLS } from '../../lib/tools-registry.ts';
+
+export function getStaticPaths() {
+  return LIVE_TOOLS.map((tool) => ({ params: { tool: tool.slug } }));
+}
+const { tool } = Astro.params;
+---
+
+<ToolPage lang="en" slug={tool} />

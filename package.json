@@ -1,0 +1,44 @@
+{
+  "name": "estavi-co-uk",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Estavi Workshop — open-source, zero-signup interactive instruments for AI and systems engineering (token economics, autograd, Merkle proofs) in 10 languages.",
+  "license": "MIT",
+  "author": "Sina Estavi (https://sinaestavi.com/)",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/BridgeHQ121/estavi-co-uk.git"
+  },
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "dev": "astro dev",
+    "build:assets": "node scripts/generate-og.mjs",
+    "build": "npm run build:assets && astro build",
+    "preview": "astro preview",
+    "typecheck": "astro check && tsc --noEmit",
+    "check:locales": "node scripts/check-locales.ts",
+    "test:unit": "node --test tests/*.test.ts",
+    "test:seo": "node scripts/verify-seo.mjs",
+    "test:responsive": "node scripts/qa-responsive.mjs",
+    "indexnow": "node scripts/submit-indexnow.mjs",
+    "test:all": "npm run build && npm run typecheck && npm run test:unit && npm run test:seo && npm run test:responsive"
+  },
+  "dependencies": {
+    "@fontsource-variable/archivo": "^5.3.0",
+    "@fontsource-variable/vazirmatn": "^5.3.0",
+    "@fontsource/ibm-plex-mono": "^5.3.0",
+    "@fontsource/ibm-plex-sans-arabic": "^5.3.0",
+    "astro": "^5.18.2"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.12",
+    "@axe-core/playwright": "^4.14.1",
+    "playwright-core": "^1.65.2",
+    "sharp": "^0.35.6",
+    "typescript": "^5.9.3",
+    "wrangler": "^4.171.0"
+  }
+}

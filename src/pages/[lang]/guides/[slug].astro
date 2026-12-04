@@ -1,0 +1,13 @@
+---
+import GuideView from '../../../views/GuideView.astro';
+import { NON_DEFAULT_LANGS, type Lang } from '../../../lib/locales.ts';
+import { GUIDE_SLUGS, type GuideSlug } from '../../../lib/tools-registry.ts';
+
+export function getStaticPaths() {
+  return NON_DEFAULT_LANGS.flatMap((lang) => GUIDE_SLUGS.map((slug) => ({ params: { lang, slug } })));
+}
+const lang = Astro.params.lang as Lang;
+const slug = Astro.params.slug as GuideSlug;
+---
+
+<GuideView lang={lang} slug={slug} />

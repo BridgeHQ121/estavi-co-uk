@@ -1,0 +1,12 @@
+{
+  "extends": "astro/tsconfigs/strict",
+  "compilerOptions": {
+    "erasableSyntaxOnly": true,
+    "noUncheckedIndexedAccess": false,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "types": ["node"]
+  },
+  "include": [".astro/types.d.ts", "src/**/*", "worker/**/*", "tests/**/*", "scripts/**/*.ts"],
+  "exclude": ["dist", "node_modules", ".wrangler"]
+}

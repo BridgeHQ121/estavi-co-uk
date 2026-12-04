@@ -1,0 +1,11 @@
+---
+import GuideView from '../../views/GuideView.astro';
+import { GUIDE_SLUGS, type GuideSlug } from '../../lib/tools-registry.ts';
+
+export function getStaticPaths() {
+  return GUIDE_SLUGS.map((slug) => ({ params: { slug } }));
+}
+const slug = Astro.params.slug as GuideSlug;
+---
+
+<GuideView lang="en" slug={slug} />

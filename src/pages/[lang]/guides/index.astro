@@ -1,0 +1,11 @@
+---
+import GuidesHubView from '../../../views/GuidesHubView.astro';
+import { NON_DEFAULT_LANGS, type Lang } from '../../../lib/locales.ts';
+
+export function getStaticPaths() {
+  return NON_DEFAULT_LANGS.map((lang) => ({ params: { lang } }));
+}
+const lang = Astro.params.lang as Lang;
+---
+
+<GuidesHubView lang={lang} />

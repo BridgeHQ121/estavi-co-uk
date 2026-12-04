@@ -1,0 +1,118 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { formatDate, localePath, type Lang } from '../lib/locales.ts';
+import { t } from '../lib/i18n/index.ts';
+import { REPO_URL } from '../lib/site.ts';
+import { TOOLS, guidePath, toolPath } from '../lib/tools-registry.ts';
+import { webPageNode } from '../lib/schema.ts';
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+const d = t(lang);
+const path = '/roadmap/';
+const liveTools = TOOLS.filter((x) => x.status === 'live');
+const plannedTools = TOOLS.filter((x) => x.status !== 'live');
+
+const crumbs = [
+  { name: d.common.home, path: localePath(lang, '/') },
+  { name: d.roadmap.title, path: localePath(lang, path) },
+];
+const schema = [webPageNode(lang, localePath(lang, path), d.meta.roadmapTitle, d.meta.roadmapDescription)];
+---
+
+<BaseLayout
+  lang={lang}
+  path={path}
+  title={`${d.meta.roadmapTitle} — Estavi Workshop`}
+  description={d.meta.roadmapDescription}
+  image="/og/home.png"
+  imageAlt={d.roadmap.title}
+  schema={schema}
+  crumbs={crumbs}
+  section="roadmap"
+>
+  <header class="wrap page-head">
+    <p class="eyebrow label">{d.home.eyebrow}</p>
+    <h1>{d.roadmap.title}</h1>
+    <p class="lede">{d.roadmap.intro}</p>
+  </header>
+
+  <section class="wrap section" aria-labelledby="roadmap-live">
+    <h2 id="roadmap-live">{d.roadmap.liveTitle}</h2>
+    <div class="grid-3">
+      {
+        liveTools.map((tool) => (
+          <article class="plate stack">
+            <p class="label">
+              <span class="ltr">{`${d.common.figure} ${tool.fig}`}</span> ·{' '}
+              <span class="status status-live">{d.common.status.live}</span>
+            </p>
+            <h3>{d.registry[tool.id].name}</h3>
+            <p class="guide-card-dek">{d.registry[tool.id].summary}</p>
+            <ul class="tag-list">
+              {tool.tags.map((tag) => <li class="tag">{tag}</li>)}
+            </ul>
+            {tool.since && <p class="muted">{`${d.common.published}: ${formatDate(lang, tool.since, 'medium')}`}</p>}
+            <div class="cluster">
+              {tool.slug && (
+                <a class="btn btn-primary" href={localePath(lang, toolPath(tool))}>
+                  {d.common.openTool} <span class="arrow" aria-hidden="true">→</span>
+                </a>
+              )}
+              {tool.guide && (
+                <a class="btn btn-ghost" href={localePath(lang, guidePath(tool.guide))}>
+                  {d.common.readGuide}
+                </a>
+              )}
+            </div>
+          </article>
+        ))
+      }
+    </div>
+  </section>
+
+  <section class="wrap section" aria-labelledby="roadmap-planned">
+    <h2 id="roadmap-planned">{d.roadmap.plannedTitle}</h2>
+    <div class="grid-2">
+      {
+        plannedTools.map((tool) => (
+          <article class="plate stack">
+            <p class="label">
+              <span class="ltr">{`${d.common.figure} ${tool.fig}`}</span> ·{' '}
+              <span class="status status-planned">{d.common.status[tool.status]}</span>
+            </p>
+            <h3>{d.registry[tool.id].name}</h3>
+            <p class="guide-card-dek">{d.registry[tool.id].summary}</p>
+            <ul class="tag-list">
+              {tool.tags.map((tag) => <li class="tag">{tag}</li>)}
+            </ul>
+          </article>
+        ))
+      }
+    </div>
+  </section>
+
+  <section class="wrap section tool-notes" aria-labelledby="roadmap-contribute">
+    <div class="tool-notes-grid">
+      <div>
+        <h2 id="roadmap-contribute">{d.roadmap.contributeTitle}</h2>
+        <ol class="method-list">
+          {d.roadmap.contributeSteps.map((step) => <li>{step}</li>)}
+        </ol>
+        <p class="cluster">
+          <a class="btn btn-primary" href={`${REPO_URL}/issues/new`} rel="noopener">
+            {d.roadmap.proposeTool} <span class="arrow" aria-hidden="true">→</span>
+          </a>
+        </p>
+      </div>
+      <aside class="plate stack" aria-labelledby="roadmap-principles">
+        <h2 id="roadmap-principles" class="label">{d.roadmap.principlesTitle}</h2>
+        <ul class="stack">
+          {d.roadmap.principles.map((p) => <li>{p}</li>)}
+        </ul>
+      </aside>
+    </div>
+  </section>
+</BaseLayout>

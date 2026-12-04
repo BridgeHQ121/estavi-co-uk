@@ -1,0 +1,80 @@
+---
+import { getEntry } from 'astro:content';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { formatDate, formatNumber, localePath, type Lang } from '../lib/locales.ts';
+import { fmt, t } from '../lib/i18n/index.ts';
+import { GUIDES, TOOLS, guidePath, toolPath } from '../lib/tools-registry.ts';
+import { webPageNode } from '../lib/schema.ts';
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+const d = t(lang);
+const path = '/guides/';
+
+const items = await Promise.all(
+  GUIDES.map(async (meta) => {
+    const entry = await getEntry('guides', `${lang}/${meta.slug}`);
+    if (!entry) throw new Error(`Missing guide ${lang}/${meta.slug}`);
+    const words = (entry.body ?? '').trim().split(/\s+/).filter(Boolean).length;
+    const minutes = Math.max(4, Math.round(words / 180));
+    const tool = TOOLS.find((x) => x.id === meta.tool);
+    return { meta, entry, minutes, tool };
+  }),
+);
+
+const crumbs = [
+  { name: d.common.home, path: localePath(lang, '/') },
+  { name: d.guides.title, path: localePath(lang, path) },
+];
+const schema = [webPageNode(lang, localePath(lang, path), d.meta.guidesTitle, d.meta.guidesDescription)];
+---
+
+<BaseLayout
+  lang={lang}
+  path={path}
+  title={d.meta.guidesTitle}
+  description={d.meta.guidesDescription}
+  image="/og/home.png"
+  imageAlt={d.guides.title}
+  schema={schema}
+  crumbs={crumbs}
+  section="guides"
+>
+  <header class="wrap page-head">
+    <p class="eyebrow label">{d.home.eyebrow}</p>
+    <h1>{d.guides.title}</h1>
+    <p class="lede">{d.guides.intro}</p>
+  </header>
+
+  <section class="wrap section" aria-label={d.guides.title}>
+    <div class="grid-3">
+      {
+        items.map(({ meta, entry, minutes, tool }) => (
+          <article class="plate stack">
+            <div class="cluster">
+              {tool && <span class="label ltr">{`${d.common.figure} ${tool.fig}`}</span>}
+              <span class="muted">{fmt(d.common.minutes, { n: formatNumber(lang, minutes) })}</span>
+            </div>
+            <h2>
+              <a href={localePath(lang, guidePath(meta.slug))}>{entry.data.title}</a>
+            </h2>
+            <p class="guide-card-dek">{entry.data.dek}</p>
+            <p class="muted">{`${d.common.published}: ${formatDate(lang, meta.published, 'medium')}`}</p>
+            <div class="cluster">
+              <a class="btn btn-primary" href={localePath(lang, guidePath(meta.slug))}>
+                {d.common.readGuide} <span class="arrow" aria-hidden="true">→</span>
+              </a>
+              {tool && tool.slug && (
+                <a class="btn btn-ghost" href={localePath(lang, toolPath(tool))}>
+                  {d.registry[tool.id].short}
+                </a>
+              )}
+            </div>
+          </article>
+        ))
+      }
+    </div>
+  </section>
+</BaseLayout>

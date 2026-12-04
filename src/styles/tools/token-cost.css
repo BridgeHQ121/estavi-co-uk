@@ -1,0 +1,384 @@
+/*
+ * Token & Cost Comparator (FIG. 01). Every class is prefixed tc-. Logical properties only, so
+ * the layout mirrors in Persian and Arabic. Colours come from tokens.css (light-dark()).
+ */
+.tc {
+  display: grid;
+  /* minmax(0, 1fr): the wide cost table must scroll inside .table-scroll, not widen the page. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-6);
+  min-inline-size: 0;
+}
+.tc > * {
+  min-inline-size: 0;
+}
+
+/* ---------- Toolbar ---------- */
+.tc-toolbar {
+  display: grid;
+  gap: var(--space-3) var(--space-4);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  align-items: end;
+  padding-block: var(--space-3) var(--space-4);
+  border-block-end: 1px solid var(--rule);
+}
+.tc-actions {
+  align-self: end;
+}
+.tc-swap-icon {
+  font-family: var(--font-mono);
+}
+.tc-hint {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: var(--step--1);
+  max-inline-size: 72ch;
+}
+
+/* ---------- Editors ---------- */
+.tc-editors {
+  align-items: start;
+}
+.tc-editor {
+  min-inline-size: 0;
+  container-type: inline-size;
+}
+.tc-lang .ltr {
+  color: var(--path);
+  font-weight: 600;
+}
+.tc-text {
+  display: block;
+  min-block-size: 10rem;
+  font-size: max(16px, var(--step-0));
+}
+.tc-text[data-kind='code'] {
+  font-family: var(--font-mono);
+  font-size: max(16px, var(--step--1));
+  tab-size: 4;
+}
+
+.tc-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1px;
+  margin: var(--space-4) 0 0;
+  background: var(--rule);
+  border: 1px solid var(--rule);
+}
+.tc-stat {
+  min-inline-size: 0;
+  padding: var(--space-2) var(--space-3);
+  background: var(--surface);
+}
+.tc-stat dt {
+  margin: 0;
+  line-height: 1.3;
+}
+.tc-stat dd {
+  margin: var(--space-1) 0 0;
+  font-size: var(--step-1);
+  font-weight: 600;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.tc-stat-tokens dd {
+  color: var(--signal-ink);
+}
+/* Narrow editor plates (phones, split tablets): two columns so mono labels are not broken mid-word. */
+@container (max-inline-size: 26rem) {
+  .tc-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* ---------- Token chips ---------- */
+.tc-chips-block {
+  margin-block-start: var(--space-4);
+}
+.tc-chips-title {
+  margin: 0 0 var(--space-2);
+}
+.tc-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 4px;
+  min-block-size: 3rem;
+  max-block-size: 17rem;
+  overflow-y: auto;
+  padding: var(--space-2);
+  background: var(--surface-sunk);
+  border: 1px solid var(--rule);
+}
+.tc-chips:focus-visible {
+  outline: 2px solid var(--path);
+  outline-offset: 2px;
+}
+.tc-chip {
+  display: inline-block;
+  min-inline-size: 1.75rem;
+  max-inline-size: 100%;
+  padding-inline: 0.35em;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: var(--chip-1);
+  color: var(--ink);
+  font-size: var(--step--1);
+  line-height: calc(1.75rem - 2px);
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  unicode-bidi: isolate;
+  cursor: default;
+}
+.tc-c1 {
+  background: var(--chip-1);
+}
+.tc-c2 {
+  background: var(--chip-2);
+}
+.tc-c3 {
+  background: var(--chip-3);
+}
+.tc-c4 {
+  background: var(--chip-4);
+}
+.tc-c5 {
+  background: var(--chip-5);
+}
+.tc-c6 {
+  background: var(--chip-6);
+}
+.tc-chip-cont {
+  background: var(--chip-cont);
+  border-style: dashed;
+  border-color: var(--rule-strong);
+  color: var(--ink-2);
+  font-family: var(--font-mono);
+}
+.tc-chip-ws {
+  color: var(--ink-2);
+  font-family: var(--font-mono);
+}
+.tc-chip[aria-selected='true'] {
+  border-color: var(--ink);
+  box-shadow: inset 0 -2px 0 var(--signal);
+}
+.tc-chips:focus-visible .tc-chip[aria-selected='true'] {
+  outline: 2px solid var(--path);
+  outline-offset: 1px;
+}
+.tc-trunc {
+  margin: var(--space-2) 0 0;
+  font-size: var(--step--1);
+}
+.tc-inspect {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  min-block-size: 2.75rem;
+  margin: var(--space-2) 0 0;
+  font-size: var(--step--1);
+  color: var(--ink-2);
+}
+.tc-inspect-chip {
+  flex: none;
+}
+
+/* ---------- Token tax ---------- */
+.tc-tax {
+  display: grid;
+  gap: var(--space-3);
+}
+.tc-tax-figure {
+  margin: 0;
+}
+.tc-tax-value {
+  display: inline-block;
+  font-size: var(--step-4);
+  font-weight: 700;
+  line-height: 1;
+  color: var(--signal-ink);
+}
+.tc-tax-explain {
+  margin: 0;
+  max-inline-size: 64ch;
+  color: var(--ink-2);
+}
+.tc-taxbars {
+  display: grid;
+  gap: var(--space-2);
+  max-inline-size: 48rem;
+}
+.tc-taxbar {
+  display: grid;
+  grid-template-columns: minmax(3.5rem, auto) minmax(0, 1fr) minmax(3.5rem, auto);
+  align-items: center;
+  gap: var(--space-3);
+}
+.tc-taxcount {
+  text-align: end;
+  font-weight: 600;
+}
+.tc-bar-svg {
+  display: block;
+  inline-size: 100%;
+  block-size: 0.75rem;
+  overflow: visible;
+}
+.tc-taxbar-a rect {
+  fill: var(--path);
+}
+.tc-taxbar-b rect {
+  fill: var(--signal);
+}
+/* Bars grow from the inline start, so they mirror in right-to-left pages. */
+[dir='rtl'] .tc-bar-svg {
+  transform: scaleX(-1);
+}
+
+/* ---------- Cost table ---------- */
+.tc-usage {
+  display: grid;
+  gap: var(--space-3) var(--space-4);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  align-items: end;
+  margin-block-end: var(--space-5);
+}
+.tc-radios {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-4);
+}
+.tc-priced input[type='radio'] {
+  inline-size: 1.15rem;
+  block-size: 1.15rem;
+  margin: 0;
+  flex: none;
+  accent-color: var(--signal);
+}
+.tc-priced legend {
+  margin-block-end: 0;
+}
+
+.tc-caption {
+  margin: 0 0 var(--space-2);
+  font-size: var(--step--1);
+  color: var(--muted);
+}
+.tc-table th,
+.tc-table td {
+  white-space: nowrap;
+}
+/* The model column stays in view while the wide table scrolls sideways. */
+.tc-table tbody th,
+.tc-table thead th:first-child {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 1;
+  background: var(--surface);
+  box-shadow: inset -1px 0 0 var(--rule);
+}
+[dir='rtl'] .tc-table tbody th,
+[dir='rtl'] .tc-table thead th:first-child {
+  box-shadow: inset 1px 0 0 var(--rule);
+}
+.tc-table tbody tr:hover th {
+  background: var(--surface-2);
+}
+.tc-table thead th {
+  padding: 0;
+  vertical-align: bottom;
+}
+.tc-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  inline-size: 100%;
+  min-block-size: 44px;
+  padding: var(--space-1) var(--space-3);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.tc-table th.n .tc-sort {
+  justify-content: flex-end;
+  text-align: end;
+}
+.tc-sort:hover {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+.tc-sort-icon {
+  flex: none;
+  inline-size: 0.55rem;
+  block-size: 0.8rem;
+  fill: currentColor;
+  opacity: 0.35;
+}
+.tc-table th[aria-sort] {
+  color: var(--ink);
+}
+.tc-table th[aria-sort] .tc-sort-icon {
+  opacity: 1;
+  color: var(--signal-ink);
+}
+.tc-table th[aria-sort='ascending'] .tc-sort-down,
+.tc-table th[aria-sort='descending'] .tc-sort-up {
+  opacity: 0.2;
+}
+.tc-table tbody th {
+  font-weight: 600;
+}
+.tc-model,
+.tc-vendor {
+  display: block;
+}
+.tc-vendor {
+  margin-block-start: 2px;
+}
+.tc-profile {
+  font-family: var(--font-mono);
+  font-size: var(--step--2);
+}
+.tc-table td.n {
+  font-variant-numeric: tabular-nums;
+}
+.tc-table .tc-rate {
+  inline-size: 6.5rem;
+  padding-inline: var(--space-2);
+  text-align: end;
+}
+.tc-table tbody tr:hover {
+  background: var(--surface-2);
+}
+.tc-monthlyUsd .tc-bar {
+  inline-size: 100%;
+  min-inline-size: 4.5rem;
+  block-size: 4px;
+  margin-block-start: 4px;
+}
+.tc-bar rect {
+  fill: var(--signal);
+}
+.tc-exports {
+  margin-block-end: var(--space-4);
+}
+.tc-notes {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding-inline-start: 1.2em;
+  font-size: var(--step--1);
+  color: var(--muted);
+  max-inline-size: 80ch;
+}

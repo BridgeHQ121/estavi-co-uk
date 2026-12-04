@@ -1,0 +1,199 @@
+---
+/**
+ * FIG. 03 — Merkle proof verifier. The static frame (plates, controls, verifier form) is rendered
+ * here; the leaf list, the SVG tree, the proof JSON and the verification report are built by
+ * src/scripts/merkle-verifier.ts with DOM helpers only (strict CSP: no inline styles or scripts
+ * apart from the JSON data block below).
+ */
+import type { Lang } from '../../lib/locales.ts';
+import Plate from '../../components/Plate.astro';
+import { t } from '../../lib/i18n/index.ts';
+import { serializeJsonLd } from '../../lib/xml.ts';
+import { MAX_LEAVES } from '../../lib/engines/merkle.ts';
+import '../../styles/tools/merkle-verifier.css';
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+const d = t(lang);
+const m = d.merkle;
+const figLabel = d.common.figure;
+
+/** Preset leaves: neutral technical records (no personal data), identical in every language. */
+const presets = {
+  audit: [
+    '2026-12-04T09:00:00Z svc=billing event=invoice.created id=INV-1042',
+    '2026-12-04T09:00:07Z svc=auth event=key.rotated key=signing-v7',
+    '2026-12-04T09:01:12Z svc=api event=config.changed field=rate_limit old=100 new=120',
+    '2026-12-04T09:02:30Z svc=storage event=backup.completed bytes=48213907',
+  ],
+  supply: [
+    'build#2041 step=checkout commit=3f9c2e1',
+    'build#2041 step=install lockfile=package-lock.json',
+    'build#2041 step=test result=pass count=214',
+    'build#2041 step=compile target=dist',
+    'build#2041 step=sbom format=cyclonedx-1.6',
+    'build#2041 step=sign signer=release-key-2026',
+    'build#2041 step=attest provenance=slsa-v1',
+    'build#2041 step=publish artifact=workshop-1.0.0.tgz',
+  ],
+  ct: [
+    'precert serial=04:a1:7c CN=api.example.org issuer="Example CA R3" notBefore=2026-12-01',
+    'cert serial=04:a1:7c CN=api.example.org issuer="Example CA R3" notBefore=2026-12-01',
+    'precert serial=0b:33:e9 CN=www.example.net issuer="Example CA R3" notBefore=2026-12-02',
+    'cert serial=0b:33:e9 CN=www.example.net issuer="Example CA R3" notBefore=2026-12-02',
+    'precert serial=19:5d:02 CN=mail.example.com issuer="Example CA E1" notBefore=2026-12-03',
+    'cert serial=19:5d:02 CN=mail.example.com issuer="Example CA E1" notBefore=2026-12-03',
+  ],
+};
+
+const { methodology: _methodology, metaTitle: _metaTitle, metaDescription: _metaDescription, intro: _intro, ...strings } = m;
+const data = {
+  max: MAX_LEAVES,
+  defaultPreset: 'audit',
+  defaultLeaf: 2,
+  presets,
+  t: strings,
+  common: { copy: d.common.copy, copied: d.common.copied, copyFailed: d.common.copyFailed, reset: d.common.reset },
+  exportJson: d.tokenCost.exportJson,
+};
+const presetKeys = ['audit', 'supply', 'ct'] as const;
+---
+
+<div class="mk-root" data-mk>
+  <script type="application/json" id="mk-data" set:html={serializeJsonLd(data)}></script>
+  <div class="live-region" aria-live="polite" aria-atomic="true" data-mk-live></div>
+
+  <div class="mk-grid mk-grid-top">
+    <Plate id="mk-controls" title={m.leaves} fig="03.1" figLabel={figLabel} class="mk-plate">
+      <fieldset class="mk-fieldset">
+        <legend>{m.presets}</legend>
+        <div class="btn-row mk-presets">
+          {
+            presetKeys.map((key) => (
+              <button type="button" class="btn btn-ghost btn-small mk-preset" data-mk-preset={key} aria-pressed="false">
+                {m.presetNames[key]}
+              </button>
+            ))
+          }
+        </div>
+      </fieldset>
+
+      <ol class="mk-leaf-list" data-mk-leaves aria-label={m.leaves}></ol>
+      <div class="mk-leaf-foot">
+        <p class="label mk-count" data-mk-count></p>
+        <button type="button" class="btn btn-small" data-mk-add>
+          <span aria-hidden="true">+</span>
+          {m.addLeaf}
+        </button>
+      </div>
+
+      <div class="mk-options">
+        <div class="mk-option">
+          <label class="check">
+            <input type="checkbox" id="mk-domain-sep" data-mk-scheme checked aria-describedby="mk-domain-sep-help" />
+            <span>{m.domainSep}</span>
+          </label>
+          <p class="mk-help" id="mk-domain-sep-help">{m.domainSepHelp}</p>
+        </div>
+        <fieldset class="mk-fieldset mk-option" aria-describedby="mk-odd-help">
+          <legend>{m.oddRule}</legend>
+          <div class="mk-radios">
+            <label class="check">
+              <input type="radio" name="mk-odd" value="promote" data-mk-odd checked />
+              <span>{m.oddPromote}</span>
+            </label>
+            <label class="check">
+              <input type="radio" name="mk-odd" value="duplicate" data-mk-odd />
+              <span>{m.oddDuplicate}</span>
+            </label>
+          </div>
+          <p class="mk-help" id="mk-odd-help">{m.oddHelp}</p>
+        </fieldset>
+      </div>
+    </Plate>
+
+    <Plate id="mk-tree" title={m.treeTitle} fig="03.2" figLabel={figLabel} class="mk-plate">
+      <p class="mk-help" id="mk-tree-hint">{m.treeHint}</p>
+      <div class="mk-tree-scroll" dir="ltr" data-mk-tree></div>
+      <ul class="mk-legend" aria-label={m.treeTitle}>
+        <li><span class="mk-swatch mk-swatch-path" aria-hidden="true"></span>{m.legendPath}</li>
+        <li><span class="mk-swatch mk-swatch-sibling" aria-hidden="true"></span>{m.legendSibling}</li>
+        <li><span class="mk-swatch mk-swatch-root" aria-hidden="true"></span>{m.legendRoot}</li>
+        <li><span class="mk-swatch mk-swatch-bad" aria-hidden="true"></span>{m.legendTampered}</li>
+        <li><span class="mk-swatch mk-swatch-ok" aria-hidden="true"></span>{m.legendUnchanged}</li>
+      </ul>
+      <div class="mk-root-readout">
+        <span class="label">{m.root}</span>
+        <code class="mk-hex mk-root-hex" data-mk-root-hex></code>
+        <button type="button" class="btn btn-small" data-mk-copy-root>{d.common.copy}</button>
+      </div>
+      <p class="mk-feedback" data-mk-tree-feedback></p>
+    </Plate>
+  </div>
+
+  <div class="mk-grid mk-grid-mid">
+    <Plate id="mk-tamper" title={m.tamperTitle} fig="03.3" figLabel={figLabel} class="mk-plate">
+      <p class="mk-help">{m.tamperIntro}</p>
+      <div class="btn-row">
+        <button type="button" class="btn btn-primary" data-mk-seal>{m.seal}</button>
+        <button type="button" class="btn" data-mk-restore disabled>{m.restore}</button>
+      </div>
+      <p class="mk-tamper-status" data-mk-tamper-status data-state="idle">{m.notSealed}</p>
+    </Plate>
+
+    <Plate id="mk-proof" title={m.proofTitle} fig="03.4" figLabel={figLabel} class="mk-plate">
+      <p class="label mk-proof-for" id="mk-proof-for" data-mk-proof-for>{m.proofHint}</p>
+      <pre class="mk-pre" id="mk-proof-json" tabindex="0" data-mk-proof-json></pre>
+      <div class="btn-row">
+        <button type="button" class="btn btn-small" data-mk-copy-proof>{m.copyJson}</button>
+        <button type="button" class="btn btn-small" data-mk-download-proof>{d.tokenCost.exportJson}</button>
+        <button type="button" class="btn btn-small btn-primary" data-mk-send>{m.sendToVerifier}</button>
+      </div>
+      <p class="mk-feedback" data-mk-proof-feedback></p>
+    </Plate>
+  </div>
+
+  <Plate id="mk-verifier" title={m.verifierTitle} fig="03.5" figLabel={figLabel} class="mk-plate">
+    <p class="mk-help">{m.verifierIntro}</p>
+    <div class="mk-verifier-grid">
+      <div class="field mk-verifier-form">
+        <label for="mk-verifier-input">{m.verifierLabel}</label>
+        <textarea id="mk-verifier-input" class="mk-mono" dir="ltr" rows="14" spellcheck="false" autocomplete="off" autocapitalize="off" data-mk-input></textarea>
+        <div class="btn-row">
+          <button type="button" class="btn btn-primary" data-mk-verify>{m.verify}</button>
+          <button type="button" class="btn btn-ghost" data-mk-load>{d.common.reset}</button>
+        </div>
+      </div>
+      <div class="mk-report" data-mk-report>
+        <div class="mk-badge" data-mk-result="">
+          <svg class="mk-badge-icon" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false">
+            <circle class="mk-icon-ring" cx="12" cy="12" r="10"></circle>
+            <path class="mk-icon-pass" d="M7 12.5l3.2 3.2L17 9"></path>
+            <path class="mk-icon-fail" d="M8 8l8 8M16 8l-8 8"></path>
+            <path class="mk-icon-invalid" d="M12 6.5v7M12 16.6v.9"></path>
+          </svg>
+          <span data-mk-result-text></span>
+        </div>
+        <p class="mk-detail" data-mk-detail></p>
+        <h3 class="label mk-sub">{m.reconstruction}</h3>
+        <ol class="mk-steps" data-mk-steps></ol>
+        <dl class="mk-roots">
+          <div>
+            <dt class="label">{m.computedRoot}</dt>
+            <dd><code class="mk-hex" data-mk-computed></code></dd>
+          </div>
+          <div>
+            <dt class="label">{m.claimedRoot}</dt>
+            <dd><code class="mk-hex" data-mk-claimed></code></dd>
+          </div>
+        </dl>
+      </div>
+    </div>
+  </Plate>
+</div>
+
+<script>
+  import '../../scripts/merkle-verifier.ts';
+</script>

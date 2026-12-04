@@ -1,0 +1,285 @@
+---
+/**
+ * Token & Cost Comparator (FIG. 01). The default sample, its statistics, the token tax and the
+ * whole cost table are rendered at build time with the same helpers the browser uses, so the
+ * page is complete before the script runs. Token chips are drawn by the script.
+ */
+import '../../styles/tools/token-cost.css';
+import Plate from '../../components/Plate.astro';
+import { fmt, t } from '../../lib/i18n/index.ts';
+import { LOCALES, type Lang } from '../../lib/locales.ts';
+import { MODEL_RATES } from '../../lib/pricing.ts';
+import { presetPairs } from '../../lib/presets.ts';
+import { PROFILES, tokenize } from '../../lib/engines/tokenizer.ts';
+import { serializeJsonLd } from '../../lib/xml.ts';
+import {
+  COLUMN_KEYS,
+  DEFAULT_PRESET,
+  DEFAULT_PROFILE,
+  DEFAULT_SETTINGS,
+  RATE_KEYS,
+  STAT_KEYS,
+  cellText,
+  computeRows,
+  defaultRates,
+  formatStat,
+  makeFormat,
+  statValue,
+  taxRatio,
+  type ColumnKey,
+  type Side,
+} from '../../scripts/token-cost.ts';
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+const d = t(lang);
+const c = d.tokenCost;
+const intl = LOCALES[lang].intl;
+const F = makeFormat(intl);
+
+const pairs = presetPairs(lang);
+const pair = pairs.find((p) => p.id === DEFAULT_PRESET) ?? pairs[0];
+const stats = { a: tokenize(pair.a, DEFAULT_PROFILE), b: tokenize(pair.b, DEFAULT_PROFILE) };
+const ratio = taxRatio(stats.a.tokenCount, stats.b.tokenCount);
+const maxTokens = Math.max(stats.a.tokenCount, stats.b.tokenCount, 1);
+const rows = computeRows(pair.a, pair.b, DEFAULT_SETTINGS, defaultRates());
+const maxMonthly = Math.max(0, ...rows.map((r) => r.monthlyUsd));
+const vendorOf = new Map(MODEL_RATES.map((m) => [m.id, m]));
+
+const NUMERIC: ReadonlySet<ColumnKey> = new Set(['input', 'cached', 'output', 'inputTokens', 'perRequest', 'monthlyUsd', 'monthlyGbp', 'annualUsd', 'annualGbp']);
+const OUTPUT_COLS = ['inputTokens', 'perRequest', 'monthlyUsd', 'monthlyGbp', 'annualUsd', 'annualGbp'] as const;
+const sides: { side: Side; title: string; placeholder: string; text: string; tag: string; fig: string }[] = [
+  { side: 'a', title: c.textA, placeholder: c.placeholderA, text: pair.a, tag: pair.langA, fig: '01.1' },
+  { side: 'b', title: c.textB, placeholder: c.placeholderB, text: pair.b, tag: pair.langB, fig: '01.2' },
+];
+const kind = pair.id === 'code' ? 'code' : 'prose';
+
+const data = {
+  lang,
+  intl,
+  t: {
+    chipsTitle: c.chipsTitle,
+    chipDetail: c.chipDetail,
+    chipCont: c.chipCont,
+    chipsTruncated: c.chipsTruncated,
+    scripts: c.scripts,
+    taxExplain: c.taxExplain,
+    announce: c.announce,
+    columns: c.columns,
+    textA: c.textA,
+    textB: c.textB,
+    costCaption: c.costCaption,
+  },
+};
+---
+
+<div class="tc" data-tc>
+  <script type="application/json" id="tc-data" set:html={serializeJsonLd(data)}></script>
+
+  <div class="tc-toolbar">
+    <div class="field tc-field-preset">
+      <label for="tc-preset">{c.presets}</label>
+      <select id="tc-preset">
+        {pairs.map((p) => <option value={p.id} selected={p.id === pair.id}>{c.presetNames[p.id]}</option>)}
+      </select>
+    </div>
+    <div class="field tc-field-profile">
+      <label for="tc-profile">{c.profile}</label>
+      <select id="tc-profile">
+        {PROFILES.map((p) => <option value={p} selected={p === DEFAULT_PROFILE}>{c.profiles[p]}</option>)}
+      </select>
+    </div>
+    <div class="btn-row tc-actions">
+      <button type="button" class="btn" id="tc-swap"><span class="tc-swap-icon" aria-hidden="true">⇄</span>{c.swap}</button>
+      <button type="button" class="btn btn-ghost" id="tc-clear">{c.clear}</button>
+    </div>
+    <p class="muted tc-hint" id="tc-chips-hint">{c.chipsHint}</p>
+  </div>
+
+  <div class="grid-2 tc-editors">
+    {
+      sides.map(({ side, title, placeholder, text, tag, fig }) => (
+        <Plate id={`tc-plate-${side}`} title={title} fig={fig} figLabel={d.common.figure} class="tc-editor">
+          <span slot="label" class="label tc-lang">
+            <span class="visually-hidden">{`${d.common.language}: `}</span>
+            <span class="ltr" id={`tc-lang-${side}`}>{tag}</span>
+          </span>
+          <textarea
+            id={`tc-text-${side}`}
+            class="tc-text"
+            rows="7"
+            lang={tag}
+            dir="auto"
+            spellcheck="false"
+            autocomplete="off"
+            data-kind={kind}
+            placeholder={placeholder}
+            aria-labelledby={`tc-plate-${side}-title`}
+          >{text}</textarea>
+          <dl class="tc-stats" data-stats={side}>
+            {STAT_KEYS.map((key) => (
+              <div class={`tc-stat tc-stat-${key}`}>
+                <dt class="label">{c.stats[key]}</dt>
+                <dd class="num mono-num" data-stat={key} data-v={statValue(stats[side], key)}>
+                  {formatStat(F, key, statValue(stats[side], key))}
+                </dd>
+              </div>
+            ))}
+          </dl>
+          <div class="tc-chips-block">
+            <p class="label tc-chips-title" id={`tc-chips-title-${side}`}>{c.chipsTitle}</p>
+            <div
+              class="tc-chips"
+              id={`tc-chips-${side}`}
+              role="listbox"
+              tabindex="0"
+              aria-labelledby={`tc-chips-title-${side} tc-plate-${side}-title`}
+              aria-describedby="tc-chips-hint"
+              data-count="0"
+            ></div>
+            <p class="muted tc-trunc" id={`tc-trunc-${side}`} hidden></p>
+            <p class="tc-inspect" id={`tc-inspect-${side}`}></p>
+          </div>
+        </Plate>
+      ))
+    }
+  </div>
+
+  <Plate id="tc-plate-tax" title={c.tax} fig="01.3" figLabel={d.common.figure} class="tc-taxplate">
+    <div class="tc-tax">
+      <p class="tc-tax-figure">
+        <span class="num mono-num tc-tax-value" id="tc-tax" data-v={ratio}>{F.ratio(ratio)}</span>
+      </p>
+      <p class="tc-tax-explain" id="tc-tax-explain">{fmt(c.taxExplain, { ratio: F.dec(ratio, 2) })}</p>
+      <div class="tc-taxbars">
+        {
+          sides.map(({ side, title }) => (
+            <div class={`tc-taxbar tc-taxbar-${side}`}>
+              <span class="label tc-taxbar-label">{title}</span>
+              <svg id={`tc-taxbar-${side}`} class="tc-bar-svg" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+                <rect x="0" y="0" height="10" width={((stats[side].tokenCount / maxTokens) * 100).toFixed(2)} />
+              </svg>
+              <span class="num mono-num tc-taxcount" id={`tc-taxcount-${side}`} data-v={stats[side].tokenCount}>
+                {F.count(stats[side].tokenCount)}
+              </span>
+            </div>
+          ))
+        }
+      </div>
+    </div>
+  </Plate>
+
+  <Plate id="tc-plate-cost" title={c.costTitle} fig="01.4" figLabel={d.common.figure} class="tc-costplate">
+    <div class="tc-usage">
+      <div class="field">
+        <label for="tc-rpd">{c.requestsPerDay}</label>
+        <input type="number" id="tc-rpd" inputmode="numeric" min="0" max="1000000000" step="1" value={DEFAULT_SETTINGS.requestsPerDay} />
+      </div>
+      <div class="field">
+        <label for="tc-out">{c.outputTokens}</label>
+        <input type="number" id="tc-out" inputmode="numeric" min="0" max="10000000" step="1" value={DEFAULT_SETTINGS.outputTokens} />
+      </div>
+      <div class="field">
+        <label for="tc-cache">{c.cacheHit} <span class="ltr">(%)</span></label>
+        <input type="number" id="tc-cache" inputmode="decimal" min="0" max="100" step="1" value={DEFAULT_SETTINGS.cacheHit} />
+      </div>
+      <div class="field">
+        <label for="tc-fx">{c.fx}</label>
+        <input type="number" id="tc-fx" inputmode="decimal" min="0" max="100" step="0.01" value={DEFAULT_SETTINGS.fx} />
+      </div>
+      <fieldset class="tc-priced">
+        <legend>{c.priceText}</legend>
+        <div class="tc-radios">
+          <label class="check"><input type="radio" name="tc-priced" value="a" checked={DEFAULT_SETTINGS.priced === 'a'} />{c.priceTextA}</label>
+          <label class="check"><input type="radio" name="tc-priced" value="b" checked={DEFAULT_SETTINGS.priced === 'b'} />{c.priceTextB}</label>
+        </div>
+      </fieldset>
+      <label class="check tc-scale"><input type="checkbox" id="tc-scale" checked={DEFAULT_SETTINGS.scaleOutput} />{c.scaleOutput}</label>
+    </div>
+
+    <p class="tc-caption" id="tc-cost-caption">{c.costCaption}</p>
+    <div class="table-scroll tc-table-scroll" role="region" aria-labelledby="tc-cost-caption" tabindex="0">
+      <table id="tc-cost" class="tc-table">
+        <caption class="visually-hidden">{c.costCaption}</caption>
+        <thead>
+          <tr>
+            {
+              COLUMN_KEYS.map((key) => (
+                <th scope="col" data-col={key} class={NUMERIC.has(key) ? 'n' : undefined}>
+                  <button type="button" class="tc-sort" data-sort={key} title={fmt(c.sortBy, { column: c.columns[key] })}>
+                    <span>{c.columns[key]}</span>
+                    <svg class="tc-sort-icon" viewBox="0 0 10 14" aria-hidden="true" focusable="false">
+                      <path class="tc-sort-up" d="M5 1 9 6H1Z" />
+                      <path class="tc-sort-down" d="M5 13 1 8h8Z" />
+                    </svg>
+                  </button>
+                </th>
+              ))
+            }
+          </tr>
+        </thead>
+        <tbody>
+          {
+            rows.map((row) => (
+              <tr data-model={row.id}>
+                <th scope="row" data-cell="model" data-v={row.model}>
+                  <span class="tc-model">{row.model}</span>
+                  <span class="tc-vendor label">
+                    {vendorOf.get(row.id)?.vendor}
+                    {row.hosted && ` · ${c.varies}`}
+                  </span>
+                </th>
+                <td data-cell="tokenizer" data-v={row.tokenizer}>
+                  <span class="tc-val ltr tc-profile">{row.tokenizer}</span>
+                </td>
+                {RATE_KEYS.map((key) => (
+                  <td data-cell={key} class="n" data-v={row[key] ?? ''}>
+                    <input
+                      type="number"
+                      class="tc-rate"
+                      data-rate={key}
+                      inputmode="decimal"
+                      min="0"
+                      step="0.01"
+                      value={row[key] === null ? '' : String(row[key])}
+                      placeholder={row[key] === null ? c.notCached : undefined}
+                      aria-label={fmt(c.rateFor, { column: c.columns[key], model: row.model })}
+                    />
+                  </td>
+                ))}
+                {OUTPUT_COLS.map((key) => (
+                  <td data-cell={key} class={`n tc-${key}`} data-v={row[key]}>
+                    <span class="tc-val mono-num">{cellText(F, row, key)}</span>
+                    {key === 'monthlyUsd' && (
+                      <svg class="tc-bar tc-bar-svg" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+                        <rect x="0" y="0" height="4" width={(maxMonthly > 0 ? (row.monthlyUsd / maxMonthly) * 100 : 0).toFixed(2)} />
+                      </svg>
+                    )}
+                  </td>
+                ))}
+              </tr>
+            ))
+          }
+        </tbody>
+      </table>
+    </div>
+
+    <div class="btn-row tc-exports">
+      <button type="button" class="btn" id="tc-export-csv">{c.exportCsv}</button>
+      <button type="button" class="btn" id="tc-export-json">{c.exportJson}</button>
+      <button type="button" class="btn btn-ghost" id="tc-reset-rates">{c.resetRates}</button>
+    </div>
+
+    <ul class="tc-notes">
+      {c.notes.map((note) => <li>{note}</li>)}
+    </ul>
+  </Plate>
+
+  <p class="live-region" id="tc-live" aria-live="polite"></p>
+</div>
+
+<script>
+  import '../../scripts/token-cost.ts';
+</script>

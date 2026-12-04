@@ -1,0 +1,28 @@
+---
+/**
+ * A plate: the ruled, crop-marked frame that every instrument panel and figure sits in.
+ * The label row shows "FIG. 01.2" style numbering and a heading.
+ */
+interface Props {
+  id: string;
+  title: string;
+  fig?: string;
+  figLabel?: string;
+  level?: 2 | 3;
+  class?: string;
+  /** Extra text shown at the end of the label row (e.g. a status). */
+  aside?: string;
+}
+const { id, title, fig, figLabel = 'FIG.', level = 2, class: className = '', aside } = Astro.props;
+const Heading = level === 2 ? 'h2' : 'h3';
+---
+
+<section class={`plate ${className}`.trim()} aria-labelledby={`${id}-title`} id={id}>
+  <div class="plate-label">
+    <Heading class="plate-title" id={`${id}-title`}>{title}</Heading>
+    {fig && <span class="label fig ltr">{`${figLabel} ${fig}`}</span>}
+    {aside && <span class="label">{aside}</span>}
+    <slot name="label" />
+  </div>
+  <slot />
+</section>

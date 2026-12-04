@@ -1,0 +1,45 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { localePath, type Lang } from '../lib/locales.ts';
+import { t } from '../lib/i18n/index.ts';
+import { LIVE_TOOLS, toolPath } from '../lib/tools-registry.ts';
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+const d = t(lang);
+---
+
+<BaseLayout
+  lang={lang}
+  path="/404"
+  title={`${d.meta.notFoundTitle} — Estavi Workshop`}
+  description={d.meta.notFoundDescription}
+  noindex
+>
+  <section class="wrap section stack">
+    <p class="label ltr">404</p>
+    <h1>{d.notFound.title}</h1>
+    <p class="lede">{d.notFound.body}</p>
+    <div class="cluster">
+      <a class="btn btn-primary" href={localePath(lang, '/')}>
+        {d.notFound.backHome}
+      </a>
+      <a class="btn btn-ghost" href={localePath(lang, '/guides/')}>
+        {d.common.allGuides}
+      </a>
+    </div>
+    <div class="grid-3">
+      {
+        LIVE_TOOLS.map((tool) => (
+          <a class="plate guide-card" href={localePath(lang, toolPath(tool))}>
+            <span class="label ltr">{`${d.common.figure} ${tool.fig}`}</span>
+            <span class="guide-card-title">{d.registry[tool.id].name}</span>
+            <span class="guide-card-dek">{d.registry[tool.id].summary}</span>
+          </a>
+        ))
+      }
+    </div>
+  </section>
+</BaseLayout>

@@ -1,0 +1,498 @@
+/*
+ * FIG. 03 — Merkle proof verifier.
+ * Functional colours keep one meaning everywhere: blue = proof path, amber = sibling hash,
+ * green = verified root / unchanged, crimson = changed since the seal. Signal orange is kept for
+ * the FIG labels and the primary actions only. The tree and every hash stay left-to-right in
+ * fa/ar; everything else mirrors through logical properties.
+ */
+.mk-root {
+  display: grid;
+  gap: var(--space-6);
+}
+.mk-root .plate {
+  min-inline-size: 0;
+}
+.mk-root .plate-title {
+  font-size: var(--step-1);
+  margin: 0;
+}
+.mk-grid {
+  display: grid;
+  gap: var(--space-6);
+  grid-template-columns: minmax(0, 1fr);
+}
+.mk-grid > * {
+  min-inline-size: 0;
+}
+@media (min-width: 64rem) {
+  .mk-grid-top {
+    grid-template-columns: minmax(300px, 360px) minmax(0, 1fr);
+    align-items: start;
+  }
+  .mk-grid-mid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+    align-items: start;
+  }
+}
+
+.mk-help {
+  font-size: var(--step--1);
+  color: var(--muted);
+  margin: 0 0 var(--space-3);
+  max-inline-size: 62ch;
+}
+.mk-mono,
+.mk-leaf-input {
+  font-family: var(--font-mono);
+}
+.mk-hex {
+  font-family: var(--font-mono);
+  font-size: var(--step--2);
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+
+/* ---------- Controls ---------- */
+.mk-fieldset {
+  margin-block-end: var(--space-4);
+}
+.mk-presets .btn {
+  white-space: normal;
+  text-align: start;
+}
+.mk-preset[aria-pressed='true'] {
+  border-color: var(--path);
+  background: var(--path-wash);
+  color: var(--ink);
+  box-shadow: inset 0 -2px 0 var(--path);
+}
+.mk-leaf-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+.mk-leaf {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2);
+}
+.mk-leaf-label {
+  font-family: var(--font-mono);
+  font-size: var(--step--2);
+  color: var(--muted);
+  min-inline-size: 4.5em;
+  white-space: nowrap;
+}
+:root[data-script='persian'] .mk-leaf-label,
+:root[data-script='arabic'] .mk-leaf-label {
+  font-family: var(--font-sans);
+  font-size: var(--step--1);
+}
+.mk-leaf-input.mk-leaf-changed {
+  border-color: var(--bad);
+  border-inline-start-width: 4px;
+  background: var(--bad-wash);
+}
+.mk-leaf-remove {
+  min-inline-size: 44px;
+  padding: 0;
+  font-size: var(--step-1);
+  line-height: 1;
+}
+.mk-leaf-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-block: var(--space-3) var(--space-5);
+}
+.mk-count {
+  margin: 0;
+}
+.mk-options {
+  display: grid;
+  gap: var(--space-2);
+  padding-block-start: var(--space-4);
+  border-block-start: 1px solid var(--rule);
+}
+.mk-option .check {
+  align-items: center;
+}
+.mk-radios {
+  display: grid;
+}
+.mk-root input[type='radio'] {
+  inline-size: 1.15rem;
+  block-size: 1.15rem;
+  accent-color: var(--signal);
+  margin: 0;
+  flex: none;
+}
+
+/* ---------- Tree ---------- */
+.mk-tree-scroll {
+  overflow-x: auto;
+  overflow-y: hidden;
+  max-inline-size: 100%;
+  padding: var(--space-3) var(--space-2);
+  background: var(--surface-sunk);
+  border: 1px solid var(--rule);
+  margin-block-end: var(--space-4);
+  overscroll-behavior-x: contain;
+}
+.mk-tree-svg {
+  inline-size: 100%;
+  block-size: auto;
+  margin-inline: auto;
+}
+.mk-edge {
+  stroke: var(--rule-strong);
+  stroke-width: 1.25;
+  fill: none;
+}
+.mk-edge.mk-is-path {
+  stroke: var(--path);
+  stroke-width: 2.5;
+}
+.mk-is-sealed .mk-edge.mk-is-changed {
+  stroke: var(--bad);
+  stroke-width: 2.5;
+}
+.mk-node {
+  cursor: pointer;
+  outline: none;
+}
+.mk-box {
+  fill: var(--surface);
+  stroke: var(--rule-strong);
+  stroke-width: 1.25;
+}
+.mk-node-text,
+.mk-data-index,
+.mk-data-text {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  fill: var(--ink);
+}
+.mk-data-index {
+  font-size: 10px;
+  fill: var(--muted);
+}
+.mk-caption {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  fill: var(--muted);
+}
+.mk-ring {
+  fill: none;
+  stroke: var(--path);
+  stroke-width: 2;
+  visibility: hidden;
+}
+.mk-node:focus-visible .mk-ring {
+  visibility: visible;
+}
+.mk-node:hover .mk-box {
+  stroke: var(--ink);
+}
+.mk-hash.mk-is-promoted .mk-box,
+.mk-hash.mk-is-duplicated .mk-box {
+  stroke-dasharray: 4 3;
+}
+.mk-hash.mk-is-path .mk-box {
+  fill: var(--path-wash);
+  stroke: var(--path);
+  stroke-width: 2;
+}
+.mk-hash.mk-is-sibling .mk-box {
+  fill: var(--sibling-wash);
+  stroke: var(--sibling-fill);
+  stroke-width: 2;
+}
+.mk-hash.mk-is-root .mk-box {
+  fill: var(--ok-wash);
+  stroke: var(--ok);
+  stroke-width: 2.5;
+}
+.mk-data .mk-box {
+  fill: var(--surface-2);
+  stroke: var(--rule-strong);
+}
+.mk-data.mk-is-selected .mk-box {
+  fill: var(--path-wash);
+  stroke: var(--path);
+  stroke-width: 2.5;
+}
+.mk-data.mk-is-selected .mk-data-index {
+  fill: var(--path);
+}
+/* Sealed: the tamper state wins over the proof colours. */
+.mk-is-sealed .mk-hash.mk-is-unchanged .mk-box {
+  fill: var(--ok-wash);
+  stroke: var(--ok);
+  stroke-width: 1.5;
+}
+.mk-is-sealed .mk-hash.mk-is-changed .mk-box,
+.mk-is-sealed .mk-data.mk-is-changed .mk-box {
+  fill: var(--bad-wash);
+  stroke: var(--bad);
+  stroke-width: 2.5;
+}
+.mk-is-sealed .mk-hash.mk-is-path .mk-box {
+  stroke-width: 3;
+}
+@media (forced-colors: active) {
+  .mk-box,
+  .mk-edge {
+    stroke: CanvasText;
+  }
+  .mk-node-text,
+  .mk-data-index,
+  .mk-data-text,
+  .mk-caption {
+    fill: CanvasText;
+  }
+  .mk-ring {
+    stroke: Highlight;
+  }
+}
+
+.mk-legend {
+  list-style: none;
+  margin: 0 0 var(--space-4);
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  font-size: var(--step--1);
+  color: var(--ink-2);
+}
+.mk-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.mk-swatch {
+  inline-size: 1rem;
+  block-size: 0.75rem;
+  border: 2px solid;
+  flex: none;
+}
+.mk-swatch-path {
+  border-color: var(--path);
+  background: var(--path-wash);
+}
+.mk-swatch-sibling {
+  border-color: var(--sibling-fill);
+  background: var(--sibling-wash);
+}
+.mk-swatch-root,
+.mk-swatch-ok {
+  border-color: var(--ok);
+  background: var(--ok-wash);
+}
+.mk-swatch-ok {
+  border-width: 1px;
+}
+.mk-swatch-bad {
+  border-color: var(--bad);
+  background: var(--bad-wash);
+}
+.mk-root-readout {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding-block-start: var(--space-3);
+  border-block-start: 1px solid var(--rule);
+}
+.mk-root-hex {
+  color: var(--ok);
+  font-weight: 600;
+}
+.mk-feedback {
+  min-block-size: 1.5em;
+  margin: var(--space-2) 0 0;
+  font-size: var(--step--1);
+  color: var(--muted);
+}
+.mk-feedback[data-state='ok'] {
+  color: var(--ok);
+}
+.mk-feedback[data-state='error'] {
+  color: var(--bad);
+}
+@media (max-width: 30rem) {
+  .mk-root-readout {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .mk-root-readout .label {
+    grid-column: 1 / -1;
+  }
+}
+
+/* ---------- Tamper lab ---------- */
+.mk-tamper-status {
+  display: grid;
+  gap: var(--space-1);
+  margin: var(--space-4) 0 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--rule);
+  border-inline-start: 4px solid var(--rule-strong);
+  background: var(--surface-2);
+  font-size: var(--step--1);
+}
+.mk-tamper-status[data-state='clean'] {
+  border-inline-start-color: var(--ok);
+}
+.mk-tamper-status[data-state='tampered'] {
+  border-inline-start-color: var(--bad);
+  background: var(--bad-wash);
+}
+.mk-tamper-status[data-state='shape'] {
+  border-inline-start-color: var(--sibling-fill);
+}
+.mk-status-line:first-child {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.mk-status-main {
+  font-weight: 600;
+}
+
+/* ---------- Proof ---------- */
+.mk-proof-for {
+  margin-block-end: var(--space-3);
+}
+.mk-pre {
+  max-block-size: 22rem;
+  overflow: auto;
+  margin-block-end: var(--space-4);
+  font-size: var(--step--2);
+}
+
+/* ---------- Verifier ---------- */
+.mk-verifier-grid {
+  display: grid;
+  gap: var(--space-5);
+  grid-template-columns: minmax(0, 1fr);
+}
+@media (min-width: 56rem) {
+  .mk-verifier-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+  }
+}
+.mk-verifier-form textarea {
+  font-family: var(--font-mono);
+  line-height: 1.45;
+  min-block-size: 16rem;
+}
+.mk-verifier-form .btn-row {
+  margin-block-start: var(--space-2);
+}
+.mk-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-block-size: 44px;
+  padding: var(--space-2) var(--space-4);
+  border: 2px solid var(--rule-strong);
+  background: var(--surface-2);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+.mk-badge-icon {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.mk-icon-pass,
+.mk-icon-fail,
+.mk-icon-invalid {
+  display: none;
+}
+.mk-badge[data-mk-result='pass'] {
+  color: var(--ok);
+  border-color: var(--ok);
+  background: var(--ok-wash);
+}
+.mk-badge[data-mk-result='pass'] .mk-icon-pass,
+.mk-badge[data-mk-result='fail'] .mk-icon-fail,
+.mk-badge[data-mk-result='invalid'] .mk-icon-invalid {
+  display: inline;
+}
+.mk-badge[data-mk-result='fail'] {
+  color: var(--bad);
+  border-color: var(--bad);
+  background: var(--bad-wash);
+}
+.mk-badge[data-mk-result='invalid'] {
+  color: var(--sibling);
+  border-color: var(--sibling-fill);
+  background: var(--sibling-wash);
+}
+.mk-detail {
+  margin: var(--space-3) 0 var(--space-4);
+  font-size: var(--step--1);
+}
+.mk-sub {
+  margin: 0 0 var(--space-2);
+  font-family: var(--font-mono);
+  font-size: var(--step--2);
+}
+.mk-steps {
+  margin: 0 0 var(--space-4);
+  padding-inline-start: 1.6em;
+  display: grid;
+  gap: var(--space-3);
+  font-size: var(--step--1);
+}
+.mk-step {
+  padding-inline-start: var(--space-2);
+}
+.mk-step-title {
+  display: block;
+  font-weight: 600;
+  margin-block-end: var(--space-1);
+}
+.mk-step-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-2);
+  align-items: baseline;
+}
+.mk-step-row .label {
+  white-space: nowrap;
+}
+.mk-eq {
+  font-family: var(--font-mono);
+  color: var(--muted);
+}
+.mk-roots {
+  margin: 0;
+  display: grid;
+  gap: var(--space-3);
+  padding-block-start: var(--space-3);
+  border-block-start: 1px solid var(--rule);
+}
+.mk-roots dd {
+  margin: 0;
+}
+.mk-roots .mk-hex.mk-is-ok {
+  color: var(--ok);
+}
+.mk-roots .mk-hex.mk-is-bad {
+  color: var(--bad);
+}

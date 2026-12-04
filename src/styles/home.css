@@ -1,0 +1,504 @@
+/* Home page. Logical properties throughout; plots keep their mathematical (LTR) orientation. */
+
+.home-hero {
+  display: grid;
+  gap: var(--space-7);
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  align-items: start;
+  padding-block: var(--space-7) var(--space-6);
+}
+@media (max-width: 960px) {
+  .home-hero {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-6);
+  }
+}
+.hero-title {
+  font-size: var(--step-5, clamp(2.4rem, 1.6rem + 3.6vw, 4.6rem));
+  line-height: 0.98;
+  letter-spacing: -0.015em;
+  max-inline-size: 15ch;
+  margin-block: var(--space-3) var(--space-5);
+}
+:root[data-script='persian'] .hero-title,
+:root[data-script='arabic'] .hero-title {
+  line-height: 1.3;
+  letter-spacing: 0;
+  max-inline-size: 18ch;
+}
+:root[data-script='cjk-sc'] .hero-title,
+:root[data-script='cjk-jp'] .hero-title {
+  line-height: 1.2;
+  letter-spacing: 0.02em;
+  max-inline-size: 14em;
+  font-size: var(--step-4);
+}
+.hero-copy .lede {
+  max-inline-size: 58ch;
+}
+.hero-privacy {
+  margin-block-start: var(--space-5);
+  font-size: var(--step--1);
+  max-inline-size: 52ch;
+}
+
+/* Readout plate (FIG. 00). */
+.readout {
+  margin: 0;
+}
+.readout-table {
+  inline-size: 100%;
+  border-collapse: collapse;
+  font-size: var(--step--1);
+}
+.readout-table th,
+.readout-table td {
+  padding-block: 0.42rem;
+  padding-inline: 0 var(--space-3);
+  border-block-end: 1px solid var(--rule);
+  text-align: start;
+  font-weight: 450;
+}
+.readout-table thead th {
+  font-family: var(--font-mono);
+  font-size: var(--step--2);
+  letter-spacing: var(--label-tracking, 0.08em);
+  text-transform: var(--label-transform, uppercase);
+  color: var(--muted);
+  border-block-end-color: var(--ink);
+  font-weight: 500;
+}
+.readout-table .n {
+  text-align: end;
+}
+.readout-table td:last-child,
+.readout-table th:last-child {
+  padding-inline-end: 0;
+}
+.readout-table tr.is-base th[scope='row'] {
+  font-weight: 650;
+}
+.readout-table tr.is-current {
+  background: var(--signal-wash);
+}
+.readout-table tr.is-current th[scope='row'] {
+  font-weight: 650;
+}
+.readout-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  inline-size: 100%;
+  justify-content: flex-end;
+}
+.readout-bar {
+  inline-size: clamp(4rem, 18vw, 11rem);
+  block-size: 0.5rem;
+  flex: 1 1 auto;
+}
+[dir='rtl'] .readout-bar {
+  transform: scaleX(-1);
+}
+.readout-track {
+  fill: var(--surface-2);
+}
+.readout-fill {
+  fill: var(--ink);
+}
+tr.is-current .readout-fill {
+  fill: var(--signal);
+}
+.readout-cell .mono-num {
+  min-inline-size: 3ch;
+  text-align: end;
+}
+.readout-caption {
+  margin-block-start: var(--space-3);
+  font-size: var(--step--2);
+}
+
+/* Instruments. */
+#instruments:focus {
+  outline: none;
+}
+.instrument-grid {
+  display: grid;
+  gap: var(--space-5);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr));
+  align-items: stretch;
+}
+.instrument-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.instrument-card .plate-label {
+  justify-content: space-between;
+}
+.card-title {
+  font-size: var(--step-2);
+  line-height: 1.1;
+  margin: 0;
+}
+.card-title a {
+  color: var(--ink);
+  text-decoration: none;
+}
+.card-title a:hover {
+  text-decoration: underline;
+  text-decoration-color: var(--signal);
+  text-decoration-thickness: 2px;
+}
+.card-summary {
+  margin: 0;
+  color: var(--ink-2);
+}
+.card-cta {
+  margin-block-start: auto;
+  align-self: flex-start;
+}
+.instrument-card .tag-list {
+  margin-block-start: auto;
+}
+
+.preview {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--rule);
+  background: var(--surface-2);
+}
+.preview .label {
+  display: block;
+}
+
+/* Token preview. */
+.pv-token-input {
+  inline-size: 100%;
+  resize: vertical;
+  min-block-size: 5.5rem;
+}
+.pv-token-count {
+  margin: 0;
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+.pv-token-count .label {
+  display: inline;
+}
+.pv-token-n {
+  font-size: var(--step-3);
+  font-weight: 500;
+  line-height: 1;
+}
+.pv-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  direction: ltr;
+  unicode-bidi: isolate;
+  max-block-size: 7.5rem;
+  overflow: hidden;
+}
+.pv-chip {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  line-height: 1.5;
+  padding-inline: 0.3rem;
+  border-block-end: 2px solid currentColor;
+  white-space: pre;
+  unicode-bidi: plaintext;
+}
+.pv-chip.chip-1 {
+  background: var(--chip-1);
+}
+.pv-chip.chip-2 {
+  background: var(--chip-2);
+}
+.pv-chip.chip-3 {
+  background: var(--chip-3);
+}
+.pv-chip.chip-4 {
+  background: var(--chip-4);
+}
+.pv-chip.chip-5 {
+  background: var(--chip-5);
+}
+.pv-chip.chip-6 {
+  background: var(--chip-6);
+}
+.pv-chip.cont {
+  border-block-end-style: dotted;
+}
+.pv-chip.pv-more {
+  background: transparent;
+  color: var(--muted);
+  border-block-end-color: transparent;
+}
+
+/* Training preview. */
+.pv-train-figs {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
+  gap: var(--space-3);
+  direction: ltr;
+}
+.pv-scatter,
+.pv-spark {
+  inline-size: 100%;
+  block-size: auto;
+  aspect-ratio: 1;
+  display: block;
+}
+.pv-spark {
+  aspect-ratio: 2.4;
+  align-self: end;
+}
+.pv-frame {
+  fill: var(--surface);
+  stroke: var(--rule);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.pv-axis {
+  stroke: var(--rule);
+  stroke-width: 0.5;
+}
+.pt {
+  stroke-width: 0.8;
+}
+.pt-pos {
+  fill: var(--pos);
+}
+.pt-neg {
+  fill: var(--neg);
+}
+.pt-miss {
+  stroke: var(--ink);
+  stroke-width: 1.2;
+  fill-opacity: 0.35;
+}
+.pv-spark-line {
+  fill: none;
+  stroke: var(--signal);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+  stroke-linejoin: round;
+}
+.pv-train-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.pv-readout {
+  margin: 0;
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+.pv-readout .label {
+  display: inline;
+}
+.pv-readout .mono-num {
+  font-size: var(--step-1);
+}
+
+/* Merkle preview. */
+.pv-tree {
+  inline-size: 100%;
+  block-size: auto;
+  aspect-ratio: 320 / 150;
+  display: block;
+}
+.pv-edge {
+  stroke: var(--ok);
+  stroke-width: 1.5;
+}
+.pv-node {
+  fill: var(--ok-wash);
+  stroke: var(--ok);
+  stroke-width: 1.5;
+}
+.pv-edge.is-changed {
+  stroke: var(--bad);
+  stroke-width: 2.5;
+}
+.pv-node.is-changed {
+  fill: var(--bad-wash);
+  stroke: var(--bad);
+  stroke-width: 2.5;
+}
+.pv-leaf {
+  inline-size: 100%;
+  font-family: var(--font-mono);
+  font-size: 1rem;
+}
+.pv-root {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: baseline;
+}
+.pv-root .label {
+  display: inline;
+}
+.pv-root code {
+  overflow-wrap: anywhere;
+}
+.pv-status {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: 600;
+  color: var(--ok);
+}
+.pv-status::before {
+  content: '✓';
+  font-family: var(--font-mono);
+}
+.preview-merkle[data-state='tampered'] .pv-status {
+  color: var(--bad);
+}
+.preview-merkle[data-state='tampered'] .pv-status::before {
+  content: '✕';
+}
+
+/* Guides index. */
+.guide-index {
+  list-style: none;
+  margin: 0 0 var(--space-5);
+  padding: 0;
+  border-block-start: 1px solid var(--ink);
+}
+.guide-row {
+  display: grid;
+  grid-template-columns: 6rem minmax(0, 1fr) auto;
+  grid-template-areas: 'fig title arrow' 'fig dek arrow';
+  gap: var(--space-1) var(--space-4);
+  padding-block: var(--space-4);
+  border-block-end: 1px solid var(--rule);
+  text-decoration: none;
+  color: var(--ink);
+}
+.guide-row .fig {
+  grid-area: fig;
+  padding-block-start: 0.3rem;
+}
+.guide-row-title {
+  grid-area: title;
+  font-family: var(--font-display, inherit);
+  font-size: var(--step-1);
+  font-weight: 650;
+  line-height: 1.2;
+}
+.guide-row-dek {
+  grid-area: dek;
+  color: var(--ink-2);
+}
+.guide-row .arrow {
+  grid-area: arrow;
+  align-self: center;
+  font-size: var(--step-1);
+  color: var(--muted);
+}
+.guide-row:hover .guide-row-title {
+  text-decoration: underline;
+  text-decoration-color: var(--signal);
+  text-decoration-thickness: 2px;
+}
+.guide-row:hover .arrow {
+  color: var(--signal-ink);
+}
+@media (max-width: 640px) {
+  .guide-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: 'fig arrow' 'title arrow' 'dek arrow';
+  }
+}
+
+/* Open source. */
+.check-list {
+  list-style: none;
+  margin: var(--space-4) 0 0;
+  padding: 0;
+}
+.check-list li {
+  position: relative;
+  padding-block: var(--space-2);
+  padding-inline-start: 1.8rem;
+  border-block-start: 1px solid var(--rule);
+}
+.check-list li::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: 0.2rem;
+  inset-block-start: 0.95rem;
+  inline-size: 0.6rem;
+  block-size: 0.6rem;
+  background: var(--signal);
+}
+.run-plate pre {
+  margin: 0 0 var(--space-3);
+}
+.run-plate .plate-label {
+  justify-content: space-between;
+}
+
+/* Bench (planned instruments). */
+.bench-list {
+  list-style: none;
+  margin: 0 0 var(--space-5);
+  padding: 0;
+  display: grid;
+  gap: 0 var(--space-5);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+}
+.bench-item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: var(--space-3);
+  padding-block: var(--space-3);
+  border-block-end: 1px dashed var(--rule-strong);
+}
+.bench-name {
+  font-weight: 550;
+}
+
+/* Language grid. */
+.lang-grid {
+  list-style: none;
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 10rem), 1fr));
+}
+.lang-grid a {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-3);
+  min-block-size: 48px;
+  padding-inline: var(--space-3);
+  border: 1px solid var(--rule);
+  background: var(--surface);
+  text-decoration: none;
+  color: var(--ink);
+}
+.lang-grid a:hover {
+  border-color: var(--ink);
+}
+.lang-grid a[aria-current='true'] {
+  border-color: var(--ink);
+  box-shadow: inset 0 -3px 0 var(--signal);
+  font-weight: 650;
+}

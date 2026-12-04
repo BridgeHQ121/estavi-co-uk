@@ -1,0 +1,17 @@
+node_modules/
+dist/
+.astro/
+.wrangler/
+qa-artifacts/
+qa-screenshots/
+.DS_Store
+.dev.vars
+.env
+.env.*
+# Build-time generated assets (scripts/generate-og.mjs)
+public/og/
+public/favicon.ico
+public/apple-touch-icon.png
+# Local tooling (never committed)
+_NOTEBOOK
+.claude/

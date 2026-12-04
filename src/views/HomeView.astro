@@ -1,0 +1,352 @@
+---
+/**
+ * Home: hero + a build-time readout (one support prompt in ten languages), the three instruments
+ * as plates with small live previews, guides, open source, roadmap teaser and languages.
+ * Everything visible is server-rendered; src/scripts/home-previews.ts only makes previews live.
+ */
+import { getEntry } from 'astro:content';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { LANGS, LOCALES, formatNumber, localePath, type Lang } from '../lib/locales.ts';
+import { t } from '../lib/i18n/index.ts';
+import { REPO_URL } from '../lib/site.ts';
+import { GUIDES, TOOLS, guidePath, toolPath } from '../lib/tools-registry.ts';
+import { webPageNode } from '../lib/schema.ts';
+import { serializeJsonLd } from '../lib/xml.ts';
+import { SUPPORT_PROMPT } from '../lib/presets.ts';
+import { countTokens, tokenize } from '../lib/engines/tokenizer.ts';
+import { MLP, makeDataset, trainStep } from '../lib/engines/autograd.ts';
+import { buildTree } from '../lib/engines/merkle.ts';
+import {
+  MERKLE_PREVIEW_LAYOUT,
+  MERKLE_PREVIEW_LEAVES,
+  MERKLE_PREVIEW_TAMPER_INDEX,
+  TOKEN_PREVIEW_CHIPS,
+  TRAIN_PREVIEW,
+  scatterXY,
+  sparkPath,
+} from '../lib/home-preview.ts';
+import '../styles/home.css';
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+const d = t(lang);
+const h = d.home;
+const num = (n: number, opts: Intl.NumberFormatOptions = {}) => formatNumber(lang, n, opts);
+
+/* Readout: the same support prompt in all ten languages (o200k-style profile). */
+const enTokens = countTokens(SUPPORT_PROMPT.en, 'o200k');
+const readout = LANGS.map((l) => ({ l, tokens: countTokens(SUPPORT_PROMPT[l], 'o200k') })).sort((a, b) => a.tokens - b.tokens || LANGS.indexOf(a.l) - LANGS.indexOf(b.l));
+const maxTokens = Math.max(...readout.map((r) => r.tokens));
+
+/* Token preview. */
+const tokenDefault = h.previewTokenDefault;
+const tokenStats = tokenize(tokenDefault, 'o200k');
+const chips = tokenStats.tokens.slice(0, TOKEN_PREVIEW_CHIPS);
+const chipText = (s: string) => s.replace(/ /g, '·').replace(/\n/g, '↵');
+
+/* Training preview: the first 40 steps, deterministic. */
+const trainData = makeDataset(TRAIN_PREVIEW.dataset, TRAIN_PREVIEW.samples, TRAIN_PREVIEW.dataSeed);
+const model = new MLP(TRAIN_PREVIEW.sizes, { seed: TRAIN_PREVIEW.modelSeed });
+const losses: number[] = [];
+for (let i = 0; i < TRAIN_PREVIEW.stepsPerClick; i++) losses.push(trainStep(model, trainData, TRAIN_PREVIEW.lr));
+const lossTop = losses[0];
+const points = trainData.map((s) => {
+  const [cx, cy] = scatterXY(s.x);
+  const miss = Math.sign(model.predict(s.x)) !== Math.sign(s.y);
+  return { cx, cy, cls: `pt ${s.y > 0 ? 'pt-pos' : 'pt-neg'}${miss ? ' pt-miss' : ''}` };
+});
+
+/* Merkle preview: sealed root at build time (Web Crypto in Node). */
+const tree = await buildTree(MERKLE_PREVIEW_LEAVES);
+const rootHex = tree.root.hex;
+const merkleEdges = MERKLE_PREVIEW_LAYOUT.slice(1).flatMap((row, level) =>
+  row.flatMap(([x, y], i) =>
+    [0, 1].map((k) => {
+      const [cx, cy] = MERKLE_PREVIEW_LAYOUT[level][i * 2 + k];
+      return { x1: x, y1: y + 9, x2: cx, y2: cy - 9, key: `${level}:${i * 2 + k}` };
+    }),
+  ),
+);
+
+/* Guides in this language. */
+const guides = await Promise.all(
+  GUIDES.map(async (g) => {
+    const entry = await getEntry('guides', `${lang}/${g.slug}`);
+    if (!entry) throw new Error(`Missing guide ${lang}/${g.slug}`);
+    const tool = TOOLS.find((x) => x.id === g.tool);
+    return { slug: g.slug, title: entry.data.title, dek: entry.data.dek, fig: tool?.fig ?? '' };
+  }),
+);
+
+const live = TOOLS.filter((x) => x.status === 'live');
+const planned = TOOLS.filter((x) => x.status !== 'live');
+
+const clientData = {
+  tokensLabel: h.previewTokensLabel,
+  loss: h.previewLoss,
+  sealed: h.previewSealed,
+  tampered: h.previewTampered,
+  leaves: MERKLE_PREVIEW_LEAVES,
+  tamperIndex: MERKLE_PREVIEW_TAMPER_INDEX,
+  sealedRoot: rootHex,
+  chipLimit: TOKEN_PREVIEW_CHIPS,
+};
+
+const path = '/';
+const schema = [webPageNode(lang, localePath(lang, path), d.meta.homeTitle, d.meta.siteDescription)];
+const runLocally = `git clone ${REPO_URL}.git\ncd estavi-co-uk\nnpm ci\nnpm run dev`;
+---
+
+<BaseLayout lang={lang} path={path} title={d.meta.homeTitle} description={d.meta.siteDescription} schema={schema} section="home">
+  <header class="wrap home-hero">
+    <div class="hero-copy">
+      <p class="eyebrow label">{h.eyebrow}</p>
+      <h1 class="hero-title">{h.title}</h1>
+      <p class="lede">{h.lede}</p>
+      <div class="btn-row">
+        <a class="btn btn-primary" href="#instruments">{h.ctaPrimary} <span class="arrow" aria-hidden="true">→</span></a>
+        <a class="btn btn-ghost" href={localePath(lang, '/guides/')}>{h.ctaSecondary}</a>
+      </div>
+      <p class="muted hero-privacy">{d.common.privacy}</p>
+    </div>
+
+    <figure class="plate readout" aria-labelledby="readout-title">
+      <div class="plate-label">
+        <h2 class="plate-title" id="readout-title">{h.readoutTitle}</h2>
+        <span class="label fig ltr">{`${d.common.figure} 00`}</span>
+      </div>
+      <table class="readout-table">
+        <thead>
+          <tr>
+            <th scope="col">{h.readoutLang}</th>
+            <th scope="col" class="n">{h.readoutTokens}</th>
+            <th scope="col" class="n">{h.readoutRatio}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {
+            readout.map((r) => (
+              <tr class:list={{ 'is-current': r.l === lang, 'is-base': r.l === 'en' }}>
+                <th scope="row">
+                  <span lang={LOCALES[r.l].tag}>{LOCALES[r.l].native}</span>
+                </th>
+                <td class="n">
+                  <span class="readout-cell">
+                    <svg class="readout-bar" viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+                      <rect class="readout-track" x="0" y="0" width="100" height="8" />
+                      <rect class="readout-fill" x="0" y="0" width={((r.tokens / maxTokens) * 100).toFixed(2)} height="8" />
+                    </svg>
+                    <span class="mono-num">{num(r.tokens)}</span>
+                  </span>
+                </td>
+                <td class="n mono-num">{`${num(r.tokens / enTokens, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}×`}</td>
+              </tr>
+            ))
+          }
+        </tbody>
+      </table>
+      <figcaption class="readout-caption muted">{h.readoutCaption}</figcaption>
+    </figure>
+  </header>
+
+  <section class="wrap section" id="instruments" aria-labelledby="instruments-title" tabindex="-1">
+    <div class="section-head">
+      <h2 id="instruments-title">{h.instrumentsTitle}</h2>
+      <p class="lede">{h.instrumentsIntro}</p>
+    </div>
+    <script type="application/json" id="home-data" set:html={serializeJsonLd(clientData)}></script>
+    <div class="instrument-grid">
+      {
+        live.map((tool) => {
+          const reg = d.registry[tool.id];
+          const href = localePath(lang, toolPath(tool));
+          return (
+            <article class="plate instrument-card" aria-labelledby={`card-${tool.id}`} data-preview={tool.id}>
+              <div class="plate-label">
+                <span class="label fig ltr">{`${d.common.figure} ${tool.fig}`}</span>
+                <span class="label status status-live">{d.common.status.live}</span>
+              </div>
+              <h3 class="card-title" id={`card-${tool.id}`}>
+                <a href={href}>{reg.name}</a>
+              </h3>
+              <p class="card-summary">{reg.summary}</p>
+
+              {tool.id === 'token-cost' && (
+                <div class="preview preview-token">
+                  <label class="label" for="pv-token-input">
+                    {h.previewToken}
+                  </label>
+                  <textarea id="pv-token-input" class="pv-token-input" rows="3" dir="auto" spellcheck="false" placeholder={h.previewTokenPlaceholder} set:text={tokenDefault}></textarea>
+                  <p class="pv-token-count" aria-live="polite">
+                    <span class="mono-num pv-token-n" data-pv-token-n>
+                      {num(tokenStats.tokenCount)}
+                    </span>{' '}
+                    <span class="label">{h.previewTokensLabel}</span>
+                  </p>
+                  <ol class="pv-chips" data-pv-chips aria-hidden="true">
+                    {chips.map((tk, i) => (
+                      <li class:list={['pv-chip', `chip-${(i % 6) + 1}`, { cont: tk.cont }]}>{chipText(tk.text)}</li>
+                    ))}
+                    {tokenStats.tokens.length > chips.length && <li class="pv-chip pv-more">{`+${num(tokenStats.tokens.length - chips.length)}`}</li>}
+                  </ol>
+                </div>
+              )}
+
+              {tool.id === 'neural-autograd' && (
+                <div class="preview preview-train">
+                  <div class="pv-train-figs">
+                    <svg class="pv-scatter" viewBox="0 0 100 100" aria-hidden="true" focusable="false" data-pv-scatter>
+                      <rect class="pv-frame" x="0.5" y="0.5" width="99" height="99" />
+                      <line class="pv-axis" x1="50" y1="2" x2="50" y2="98" />
+                      <line class="pv-axis" x1="2" y1="50" x2="98" y2="50" />
+                      {points.map((p) => (
+                        <circle class={p.cls} cx={p.cx} cy={p.cy} r="2.4" />
+                      ))}
+                    </svg>
+                    <svg class="pv-spark" viewBox="0 0 240 100" aria-hidden="true" focusable="false" preserveAspectRatio="none">
+                      <rect class="pv-frame" x="0.5" y="0.5" width="239" height="99" />
+                      <path class="pv-spark-line" d={sparkPath(losses, 240, 100, lossTop)} data-pv-spark />
+                    </svg>
+                  </div>
+                  <div class="pv-train-row">
+                    <button type="button" class="btn btn-ghost js-only" data-pv-train>
+                      {h.previewTrain}
+                    </button>
+                    <p class="pv-readout" aria-live="polite">
+                      <span class="label">{h.previewLoss}</span>{' '}
+                      <span class="mono-num" data-pv-loss>
+                        {num(losses[losses.length - 1], { minimumFractionDigits: 4, maximumFractionDigits: 4 })}
+                      </span>
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              {tool.id === 'merkle-verifier' && (
+                <div class="preview preview-merkle" data-state="sealed">
+                  <svg class="pv-tree" viewBox="0 0 320 150" aria-hidden="true" focusable="false">
+                    {merkleEdges.map((e) => (
+                      <line class="pv-edge" x1={e.x1} y1={e.y1} x2={e.x2} y2={e.y2} data-node={e.key} />
+                    ))}
+                    {MERKLE_PREVIEW_LAYOUT.map((row, level) =>
+                      row.map(([x, y], i) => <rect class="pv-node" x={x - 15} y={y - 9} width="30" height="18" rx="2" data-node={`${level}:${i}`} />),
+                    )}
+                  </svg>
+                  <label class="label" for="pv-leaf">
+                    {h.previewEdit}
+                  </label>
+                  <input id="pv-leaf" class="pv-leaf ltr" type="text" dir="ltr" spellcheck="false" autocomplete="off" value={MERKLE_PREVIEW_LEAVES[MERKLE_PREVIEW_TAMPER_INDEX]} />
+                  <p class="pv-root">
+                    <span class="label">{h.previewRoot}</span> <code class="mono-num" data-pv-root>{`${rootHex.slice(0, 16)}…`}</code>
+                  </p>
+                  <p class="pv-status" data-pv-status aria-live="polite">
+                    {h.previewSealed}
+                  </p>
+                </div>
+              )}
+
+              <ul class="tag-list" aria-label={d.toolPage.engine}>
+                {tool.tags.map((tag) => <li class="tag">{tag}</li>)}
+              </ul>
+              <a class="btn btn-primary card-cta" href={href}>
+                {d.common.openTool} <span class="arrow" aria-hidden="true">→</span>
+              </a>
+            </article>
+          );
+        })
+      }
+    </div>
+  </section>
+
+  <section class="wrap section" aria-labelledby="home-guides-title">
+    <div class="section-head">
+      <h2 id="home-guides-title">{h.guidesTitle}</h2>
+      <p class="lede">{h.guidesIntro}</p>
+    </div>
+    <ol class="guide-index">
+      {
+        guides.map((g) => (
+          <li>
+            <a class="guide-row" href={localePath(lang, guidePath(g.slug))}>
+              <span class="label fig ltr">{`${d.common.figure} ${g.fig}`}</span>
+              <span class="guide-row-title">{g.title}</span>
+              <span class="guide-row-dek">{g.dek}</span>
+              <span class="arrow" aria-hidden="true">→</span>
+            </a>
+          </li>
+        ))
+      }
+    </ol>
+    <p><a class="btn btn-ghost" href={localePath(lang, '/guides/')}>{d.common.allGuides}</a></p>
+  </section>
+
+  <section class="wrap section open-source" aria-labelledby="oss-title">
+    <div class="grid-2">
+      <div>
+        <h2 id="oss-title">{h.openSourceTitle}</h2>
+        <p class="lede">{h.openSourceIntro}</p>
+        <ul class="check-list">
+          {h.openSourcePoints.map((p) => <li>{p}</li>)}
+        </ul>
+      </div>
+      <div class="plate plate-sunk run-plate">
+        <div class="plate-label">
+          <h3 class="plate-title" id="run-title">{h.runLocally}</h3>
+          <button
+            type="button"
+            class="btn btn-ghost btn-small js-only"
+            data-copy-target="run-locally-code"
+            data-label-copy={d.common.copy}
+            data-label-copied={d.common.copied}
+            data-label-failed={d.common.copyFailed}>{d.common.copy}</button
+          >
+        </div>
+        <pre tabindex="0"><code id="run-locally-code">{runLocally}</code></pre>
+        <p class="muted">
+          <a href={REPO_URL} rel="noopener"><span class="ltr">github.com/BridgeHQ121/estavi-co-uk</span></a>
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <section class="wrap section" aria-labelledby="bench-title">
+    <div class="section-head">
+      <h2 id="bench-title">{h.roadmapTitle}</h2>
+      <p class="lede">{h.roadmapIntro}</p>
+    </div>
+    <ul class="bench-list">
+      {
+        planned.map((tool) => (
+          <li class="bench-item">
+            <span class="label fig ltr">{`${d.common.figure} ${tool.fig}`}</span>
+            <span class="bench-name">{d.registry[tool.id].name}</span>
+            <span class="label status status-planned">{d.common.status[tool.status]}</span>
+          </li>
+        ))
+      }
+    </ul>
+    <p><a class="btn btn-ghost" href={localePath(lang, '/roadmap/')}>{h.roadmapLink} <span class="arrow" aria-hidden="true">→</span></a></p>
+  </section>
+
+  <section class="wrap section" aria-labelledby="langs-title">
+    <h2 id="langs-title">{h.languagesTitle}</h2>
+    <ul class="lang-grid">
+      {
+        LANGS.map((l) => (
+          <li>
+            <a href={localePath(l, '/')} hreflang={LOCALES[l].tag} lang={LOCALES[l].tag} aria-current={l === lang ? 'true' : undefined}>
+              <span class="lang-native">{LOCALES[l].native}</span>
+              <span class="label" aria-hidden="true">{l.toUpperCase()}</span>
+            </a>
+          </li>
+        ))
+      }
+    </ul>
+  </section>
+</BaseLayout>
+
+<script>
+  import '../scripts/home-previews.ts';
+</script>

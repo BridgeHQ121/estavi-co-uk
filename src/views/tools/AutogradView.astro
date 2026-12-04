@@ -1,0 +1,245 @@
+---
+/**
+ * FIG. 02 — Neural Autograd instrument. Two modes behind an accessible tablist:
+ *  - Single-neuron inspector: live computational graph (value + gradient on every node), chain-rule
+ *    equations for the current numbers, one gradient step, and a finite-difference gradient check.
+ *  - 2D playground: a small MLP trained with full-batch gradient descent, with a decision-boundary
+ *    heatmap, a weight diagram and a loss chart.
+ * The markup is static; src/scripts/neural-autograd.ts brings it to life. Strings reach the script
+ * through a JSON data block (CSP allows no inline code).
+ */
+import Plate from '../../components/Plate.astro';
+import { ACTIVATIONS, DATASETS } from '../../lib/engines/autograd.ts';
+import { t } from '../../lib/i18n/index.ts';
+import type { Lang } from '../../lib/locales.ts';
+import { serializeJsonLd } from '../../lib/xml.ts';
+import '../../styles/tools/neural-autograd.css';
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+const d = t(lang);
+const a = d.autograd;
+const fig = d.common.figure;
+
+const ARCHITECTURES = [
+  { id: '2-4-1', label: '2 → 4 → 1' },
+  { id: '2-8-1', label: '2 → 8 → 1' },
+  { id: '2-6-6-1', label: '2 → 6 → 6 → 1' },
+] as const;
+
+const PARAMS = [
+  { id: 'x1', label: 'x₁', value: '2' },
+  { id: 'x2', label: 'x₂', value: '0' },
+  { id: 'w1', label: 'w₁', value: '-3', trainable: true },
+  { id: 'w2', label: 'w₂', value: '1', trainable: true },
+  { id: 'b', label: 'b', value: '6.881374', trainable: true },
+] as const;
+
+const data = {
+  valueLabel: a.valueLabel,
+  gradLabel: a.gradLabel,
+  loss: a.loss,
+  pass: a.pass,
+  fail: a.fail,
+  gradCheckDetail: a.gradCheckDetail,
+  announceStep: a.announceStep,
+  announceEpoch: a.announceEpoch,
+  play: a.play,
+  pause: a.pause,
+  epoch: a.epoch,
+  accuracy: a.accuracy,
+  lossHistory: a.lossHistory,
+  lossChartTitle: a.lossChartTitle,
+};
+---
+
+<div class="ag" data-ag>
+  <script type="application/json" id="ag-data" set:html={serializeJsonLd(data)}></script>
+
+  <div class="ag-tabs" role="tablist" aria-label={a.tabsLabel}>
+    <button type="button" class="ag-tab" role="tab" id="ag-tab-inspector" aria-controls="ag-panel-inspector" aria-selected="true" tabindex="0" data-ag-tab="inspector">
+      <span class="label ltr ag-tab-fig" aria-hidden="true">02.A</span>
+      <span>{a.tabInspector}</span>
+    </button>
+    <button type="button" class="ag-tab" role="tab" id="ag-tab-playground" aria-controls="ag-panel-playground" aria-selected="false" tabindex="-1" data-ag-tab="playground">
+      <span class="label ltr ag-tab-fig" aria-hidden="true">02.B</span>
+      <span>{a.tabPlayground}</span>
+    </button>
+  </div>
+
+  <!-- ===== Mode A: single-neuron inspector ===== -->
+  <div class="ag-panel" role="tabpanel" id="ag-panel-inspector" aria-labelledby="ag-tab-inspector" tabindex="0" data-ag-panel="inspector">
+    <Plate id="ag-params" title={a.inputs} fig="02.1" figLabel={fig} class="ag-plate">
+      <div class="ag-param-grid">
+        {
+          PARAMS.map((p) => (
+            <div class={`field ag-field${'trainable' in p ? ' ag-trainable' : ''}`}>
+              <label for={`ag-${p.id}`}>
+                <span class="ltr ag-sym">{p.label}</span>
+              </label>
+              <input id={`ag-${p.id}`} type="number" inputmode="decimal" step="0.1" min="-100" max="100" value={p.value} data-ag-param={p.id} />
+            </div>
+          ))
+        }
+        <div class="field ag-field">
+          <label for="ag-act">{a.activation}</label>
+          <select id="ag-act" data-ag-param="act">
+            {ACTIVATIONS.map((act) => <option value={act} selected={act === 'tanh'}>{a.activations[act]}</option>)}
+          </select>
+        </div>
+        <div class="field ag-field">
+          <label for="ag-target">{a.target}</label>
+          <input id="ag-target" type="number" inputmode="decimal" step="0.1" min="-100" max="100" value="1" data-ag-param="target" />
+        </div>
+        <div class="field ag-field">
+          <label for="ag-lr">{a.learningRate} <span class="ltr ag-sym">η</span></label>
+          <input id="ag-lr" type="number" inputmode="decimal" step="0.01" min="0.001" max="5" value="0.1" data-ag-param="lr" />
+        </div>
+      </div>
+      <div class="ag-actions">
+        <div class="btn-row">
+          <button type="button" class="btn btn-primary" data-ag-action="neuron-step">{a.step}</button>
+          <button type="button" class="btn btn-ghost" data-ag-action="neuron-reset">{d.common.reset}</button>
+        </div>
+        <dl class="ag-readouts">
+          <div>
+            <dt class="label"><span class="ltr">o</span></dt>
+            <dd class="num" data-ag-out="o">—</dd>
+          </div>
+          <div>
+            <dt class="label">{a.loss} <span class="ltr">L</span></dt>
+            <dd class="num" data-ag-out="loss">—</dd>
+          </div>
+          <div class="ag-readout-wide">
+            <dt class="label">{a.gradCheck}</dt>
+            <dd>
+              <span class="ag-badge" data-ag-out="gradcheck-badge">—</span>
+              <span class="ag-detail" data-ag-out="gradcheck">—</span>
+            </dd>
+          </div>
+        </dl>
+      </div>
+    </Plate>
+
+    <Plate id="ag-graph" title={a.graphTitle} fig="02.2" figLabel={fig} class="ag-plate">
+      <p class="muted ag-desc" id="ag-graph-desc">{a.graphDesc}</p>
+      <div class="ag-scroll" tabindex="0" role="group" aria-labelledby="ag-graph-title">
+        <svg class="ag-graph" data-ag-graph role="img" aria-labelledby="ag-graph-title" aria-describedby="ag-graph-desc"></svg>
+      </div>
+      <ul class="ag-legend" aria-hidden="true">
+        <li><span class="ag-key ag-key-value"></span>{a.valueLabel}</li>
+        <li><span class="ag-key ag-key-grad"></span>{a.gradLabel}</li>
+        <li><span class="ag-key ag-key-param"></span><span class="ltr">w₁ · w₂ · b</span></li>
+      </ul>
+    </Plate>
+
+    <div class="ag-duo">
+      <Plate id="ag-eq" title={a.equationsTitle} fig="02.3" figLabel={fig} class="ag-plate">
+        <div class="ag-eq-groups">
+          <section aria-labelledby="ag-eq-forward">
+            <h3 class="label ag-eq-title" id="ag-eq-forward">{a.forward}</h3>
+            <ol class="ag-eq" data-ag-eq="forward"></ol>
+          </section>
+          <section aria-labelledby="ag-eq-backward">
+            <h3 class="label ag-eq-title" id="ag-eq-backward">{a.backward}</h3>
+            <ol class="ag-eq" data-ag-eq="backward"></ol>
+          </section>
+          <section aria-labelledby="ag-eq-update">
+            <h3 class="label ag-eq-title" id="ag-eq-update">{a.update}</h3>
+            <ol class="ag-eq" data-ag-eq="update"></ol>
+          </section>
+        </div>
+      </Plate>
+      <Plate id="ag-history" title={a.lossHistory} fig="02.4" figLabel={fig} class="ag-plate">
+        <p class="ag-delta num ltr" data-ag-out="step-delta" aria-hidden="true"></p>
+        <svg class="ag-chart" data-ag-history role="img" aria-labelledby="ag-history-title" viewBox="0 0 360 150"></svg>
+      </Plate>
+    </div>
+  </div>
+
+  <!-- ===== Mode B: 2D playground ===== -->
+  <div class="ag-panel" role="tabpanel" id="ag-panel-playground" aria-labelledby="ag-tab-playground" tabindex="0" data-ag-panel="playground" hidden>
+    <div class="plate plate-sunk ag-strip">
+      <div class="ag-strip-fields">
+        <div class="field">
+          <label for="ag-dataset">{a.dataset}</label>
+          <select id="ag-dataset" data-ag-play="dataset">
+            {DATASETS.map((id) => <option value={id} selected={id === 'xor'}>{a.datasets[id]}</option>)}
+          </select>
+        </div>
+        <div class="field">
+          <label for="ag-arch">{a.architecture}</label>
+          <select id="ag-arch" data-ag-play="arch" dir="ltr">
+            {ARCHITECTURES.map((x) => <option value={x.id} selected={x.id === '2-8-1'}>{x.label}</option>)}
+          </select>
+        </div>
+        <div class="field">
+          <label for="ag-hidden">{a.hiddenActivation}</label>
+          <select id="ag-hidden" data-ag-play="hidden">
+            {ACTIVATIONS.map((act) => <option value={act} selected={act === 'tanh'}>{a.activations[act]}</option>)}
+          </select>
+        </div>
+        <div class="field ag-lr-field">
+          <label for="ag-play-lr">{a.learningRate} <span class="ltr ag-sym">η</span> <output class="num ltr ag-lr-out" for="ag-play-lr" data-ag-out="play-lr">0.30</output></label>
+          <input id="ag-play-lr" type="range" min="0.01" max="1" step="0.01" value="0.3" data-ag-play="lr" />
+        </div>
+      </div>
+      <div class="ag-strip-run">
+        <div class="btn-row">
+          <button type="button" class="btn btn-primary ag-play-btn" data-ag-action="play" data-state="paused">{a.play}</button>
+          <button type="button" class="btn" data-ag-action="play-step">{a.stepOnce}</button>
+          <button type="button" class="btn btn-ghost" data-ag-action="play-reset">{d.common.reset}</button>
+        </div>
+        <dl class="ag-readouts">
+          <div>
+            <dt class="label">{a.epoch}</dt>
+            <dd class="num" data-ag-out="epoch">0</dd>
+          </div>
+          <div>
+            <dt class="label">{a.loss}</dt>
+            <dd class="num" data-ag-out="play-loss">—</dd>
+          </div>
+          <div>
+            <dt class="label">{a.accuracy}</dt>
+            <dd class="num" data-ag-out="play-acc">—</dd>
+          </div>
+        </dl>
+      </div>
+      <p class="muted ag-hint">{a.keyboardHint}</p>
+    </div>
+
+    <div class="ag-play-grid">
+      <Plate id="ag-boundary" title={a.boundaryTitle} fig="02.5" figLabel={fig} class="ag-plate ag-boundary">
+        <p class="muted ag-desc" id="ag-boundary-desc">{a.boundaryDesc}</p>
+        <div class="ag-canvas-wrap" dir="ltr">
+          <canvas class="ag-canvas" data-ag-canvas width="320" height="320" role="img" aria-labelledby="ag-boundary-title" aria-describedby="ag-boundary-desc"></canvas>
+        </div>
+        <ul class="ag-legend" aria-hidden="true">
+          <li><span class="ag-key ag-key-class-pos"></span>{a.classPositive}</li>
+          <li><span class="ag-key ag-key-class-neg"></span>{a.classNegative}</li>
+        </ul>
+      </Plate>
+      <div class="ag-play-side">
+        <Plate id="ag-network" title={a.networkTitle} fig="02.6" figLabel={fig} class="ag-plate">
+          <p class="muted ag-desc" id="ag-network-desc">{a.networkDesc}</p>
+          <svg class="ag-net" data-ag-net role="img" aria-labelledby="ag-network-title" aria-describedby="ag-network-desc" viewBox="0 0 360 220"></svg>
+          <ul class="ag-legend" aria-hidden="true">
+            <li><span class="ag-key ag-key-pos"></span>{a.positiveWeight}</li>
+            <li><span class="ag-key ag-key-neg"></span>{a.negativeWeight}</li>
+          </ul>
+        </Plate>
+        <Plate id="ag-losschart" title={a.lossChartTitle} fig="02.7" figLabel={fig} class="ag-plate">
+          <svg class="ag-chart" data-ag-losschart role="img" aria-labelledby="ag-losschart-title" viewBox="0 0 360 150"></svg>
+        </Plate>
+      </div>
+    </div>
+  </div>
+
+  <div class="live-region" aria-live="polite" data-ag-live></div>
+</div>
+
+<script>
+  import '../../scripts/neural-autograd.ts';
+</script>

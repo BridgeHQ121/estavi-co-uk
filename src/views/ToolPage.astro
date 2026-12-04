@@ -1,0 +1,117 @@
+---
+/**
+ * Frame shared by the three live instruments: page head, the instrument itself (slot),
+ * methodology, engine source and the related guide. Each instrument view lives in src/views/tools/.
+ */
+import { getEntry } from 'astro:content';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import TokenCostView from './tools/TokenCostView.astro';
+import AutogradView from './tools/AutogradView.astro';
+import MerkleView from './tools/MerkleView.astro';
+import { localePath, type Lang } from '../lib/locales.ts';
+import { t } from '../lib/i18n/index.ts';
+import { REPO_URL } from '../lib/site.ts';
+import { guidePath, toolBySlug, toolPath, type ToolEntry } from '../lib/tools-registry.ts';
+import { webApplicationNode } from '../lib/schema.ts';
+
+interface Props {
+  lang: Lang;
+  slug: string;
+}
+const { lang, slug } = Astro.props;
+const tool = toolBySlug(slug) as ToolEntry;
+if (!tool || tool.status !== 'live') throw new Error(`Unknown live tool: ${slug}`);
+const d = t(lang);
+const copy = tool.id === 'token-cost' ? d.tokenCost : tool.id === 'neural-autograd' ? d.autograd : d.merkle;
+const reg = d.registry[tool.id];
+const path = toolPath(tool);
+const image = `/og/${tool.id}.png`;
+const guide = tool.guide ? await getEntry('guides', `${lang}/${tool.guide}`) : undefined;
+const crumbs = [
+  { name: d.common.home, path: localePath(lang, '/') },
+  { name: reg.name, path: localePath(lang, path) },
+];
+const schema = [
+  webApplicationNode({
+    lang,
+    path: localePath(lang, path),
+    name: reg.name,
+    description: copy.metaDescription,
+    image,
+    since: tool.since ?? '2026-12-04',
+    keywords: tool.tags,
+  }),
+];
+---
+
+<BaseLayout
+  lang={lang}
+  path={path}
+  title={copy.metaTitle}
+  description={copy.metaDescription}
+  image={image}
+  imageAlt={reg.name}
+  schema={schema}
+  crumbs={crumbs}
+  section="tools"
+>
+  <header class="wrap page-head tool-head">
+    <p class="eyebrow label"><span class="ltr">{`${d.common.figure} ${tool.fig}`}</span> · <span class="status status-live">{d.common.status.live}</span></p>
+    <h1>{reg.name}</h1>
+    <p class="lede">{copy.intro}</p>
+    <div class="page-meta">
+      <ul class="tag-list" aria-label={d.toolPage.engine}>
+        {tool.tags.map((tag) => <li class="tag">{tag}</li>)}
+      </ul>
+      <p class="muted privacy-note">{d.toolPage.privacyNote}</p>
+    </div>
+  </header>
+
+  <div class="wrap instrument" data-instrument={tool.id}>
+    <noscript><p class="noscript-note">{d.common.noscript}</p></noscript>
+    {tool.id === 'token-cost' && <TokenCostView lang={lang} />}
+    {tool.id === 'neural-autograd' && <AutogradView lang={lang} />}
+    {tool.id === 'merkle-verifier' && <MerkleView lang={lang} />}
+  </div>
+
+  <section class="wrap section tool-notes" aria-labelledby="how-title">
+    <div class="tool-notes-grid">
+      <div>
+        <h2 id="how-title">{d.toolPage.howItWorks}</h2>
+        <h3 class="label">{d.toolPage.methodology}</h3>
+        <ol class="method-list">
+          {copy.methodology.map((m) => <li>{m}</li>)}
+        </ol>
+        {tool.id === 'neural-autograd' && <p class="muted">{d.autograd.credit}</p>}
+      </div>
+      <aside class="tool-aside" aria-label={d.toolPage.engine}>
+        {
+          guide && tool.guide && (
+            <a class="plate guide-card" href={localePath(lang, guidePath(tool.guide))}>
+              <span class="label">{d.toolPage.relatedGuide}</span>
+              <span class="guide-card-title">{guide.data.title}</span>
+              <span class="guide-card-dek">{guide.data.dek}</span>
+              <span class="btn btn-ghost">
+                {d.common.readGuide} <span class="arrow" aria-hidden="true">→</span>
+              </span>
+            </a>
+          )
+        }
+        <dl class="spec-list">
+          <div>
+            <dt class="label">{d.toolPage.engine}</dt>
+            <dd>
+              <a href={`${REPO_URL}/blob/main/${tool.engine}`} rel="noopener"><code>{tool.engine}</code></a>
+            </dd>
+          </div>
+          <div>
+            <dt class="label">{d.toolPage.tests}</dt>
+            <dd>
+              <a href={`${REPO_URL}/tree/main/tests`} rel="noopener"><code>tests/</code></a>
+            </dd>
+          </div>
+        </dl>
+      </aside>
+    </div>
+  </section>
+</BaseLayout>
