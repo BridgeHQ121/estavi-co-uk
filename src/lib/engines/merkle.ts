@@ -29,7 +29,7 @@ export interface TreeOptions {
 
 export const DEFAULT_TREE_OPTIONS: TreeOptions = Object.freeze({ scheme: 'rfc6962', odd: 'promote' });
 export const MAX_LEAVES = 16;
-export const MAX_PROOF_JSON_BYTES = 131_072;
+export const MAX_PROOF_JSON_CHARS = 131_072;
 export const MAX_LEAF_CHARS = 16_384;
 export const LEAF_PREFIX = 0x00;
 export const NODE_PREFIX = 0x01;
@@ -282,7 +282,7 @@ export type ParseResult = { ok: true; proof: InclusionProof } | { ok: false; err
 
 /** Parse and validate untrusted proof JSON. Never throws. */
 export function parseProof(json: string): ParseResult {
-  if (typeof json !== 'string' || json.length > MAX_PROOF_JSON_BYTES) {
+  if (typeof json !== 'string' || json.length > MAX_PROOF_JSON_CHARS) {
     return { ok: false, error: 'invalid-json' };
   }
   let raw: unknown;

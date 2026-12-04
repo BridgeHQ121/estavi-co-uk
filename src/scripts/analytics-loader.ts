@@ -64,19 +64,10 @@ function clearAnalyticsCookies(): void {
   if (typeof document.cookie !== 'string' || !document.cookie) return;
   const host = location.hostname;
   const domains = ['', host, `.${host}`];
-  const parts = host.split('.');
-  if (parts.length >= 2) {
-    const parent = parts.slice(-2).join('.');
-    if (!domains.includes(parent)) domains.push(parent, `.${parent}`);
-  }
-  if (parts.length >= 3) {
-    const parent3 = parts.slice(-3).join('.');
-    if (!domains.includes(parent3)) domains.push(parent3, `.${parent3}`);
-  }
   const names = document.cookie
     .split(';')
     .map((pair) => pair.split('=')[0].trim())
-    .filter((name) => /^(_ga($|_)|_gid$|_gat$|_clck$|_clsk$)/.test(name));
+    .filter((name) => /^(_ga($|_)|_gid$|_gat($|_)|_gcl_|_clck$|_clsk$)/.test(name));
   for (const name of names) {
     for (const domain of domains) {
       const domainAttr = domain ? `; domain=${domain}` : '';
@@ -86,8 +77,14 @@ function clearAnalyticsCookies(): void {
   }
 }
 
+function setGaDisabled(disabled: boolean): void {
+  if (!GA4_ENABLED) return;
+  (window as unknown as Record<string, unknown>)[`ga-disable-${GA4_MEASUREMENT_ID}`] = disabled;
+}
+
 function loadOptionalAnalytics(): void {
   if (GA4_ENABLED) {
+    setGaDisabled(false);
     if (!gaLoaded) {
       gaLoaded = true;
       window.dataLayer = window.dataLayer || [];
@@ -139,6 +136,7 @@ function loadOptionalAnalytics(): void {
 }
 
 function revokeOptionalConsent(): void {
+  setGaDisabled(true);
   if (typeof window.gtag === 'function') {
     window.gtag('consent', 'update', {
       analytics_storage: 'denied',

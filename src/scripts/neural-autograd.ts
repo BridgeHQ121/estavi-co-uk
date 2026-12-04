@@ -117,8 +117,10 @@ function lineChart(svg: SVGSVGElement, values: readonly number[], opts: { dots?:
   const T = 12;
   const B = 124;
   clear(svg);
-  const finite = values.filter((v) => Number.isFinite(v));
-  const max = Math.max(1e-9, ...finite);
+  let max = 1e-9;
+  for (const v of values) {
+    if (Number.isFinite(v) && v > max) max = v;
+  }
   const safe = values.map((v) => (Number.isFinite(v) ? Math.max(0, v) : max));
   const n = safe.length;
   const x = (i: number) => L + (n <= 1 ? 0 : (i / (n - 1)) * (W - L - R));

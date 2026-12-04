@@ -98,7 +98,7 @@ const data = {
     <p class="muted tc-hint" id="tc-chips-hint">{c.chipsHint}</p>
   </div>
 
-  <div class="grid-2 tc-editors">
+  <div class="grid-2 tc-editors" data-clarity-mask="true">
     {
       sides.map(({ side, title, placeholder, text, tag, fig }) => (
         <Plate id={`tc-plate-${side}`} title={title} fig={fig} figLabel={d.common.figure} class="tc-editor">

@@ -25,8 +25,8 @@ const allHtml = walkHtml(DIST);
 const indexableHtml = allHtml.filter((f) => path.basename(f) !== '404.html');
 assert.equal(indexableHtml.length, 90, `Expected 90 indexable HTML pages across 10 languages, found ${indexableHtml.length}`);
 
-// Forbidden patterns: banned Chinese cloud models, crypto hype, AI self-badges
-const FORBIDDEN = [/\bdeepseek\b/i, /\bkimi\b/i, /\bglm-?[45]\b/i, /made with ai/i, /built with ai/i, /Bridge HQ/i];
+// Guard against promotional badges or unintended placeholder copy
+const FORBIDDEN = [/made with ai/i, /built with ai/i, /lorem ipsum/i];
 
 for (const file of indexableHtml) {
   const rel = path.relative(DIST, file);

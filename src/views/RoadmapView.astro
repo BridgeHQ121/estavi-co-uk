@@ -2,6 +2,7 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { formatDate, localePath, type Lang } from '../lib/locales.ts';
 import { t } from '../lib/i18n/index.ts';
+import { CONSENT_COPY } from '../lib/consent-copy.ts';
 import { REPO_URL } from '../lib/site.ts';
 import { TOOLS, guidePath, toolPath } from '../lib/tools-registry.ts';
 import { webPageNode } from '../lib/schema.ts';
@@ -11,6 +12,7 @@ interface Props {
 }
 const { lang } = Astro.props;
 const d = t(lang);
+const consent = CONSENT_COPY[lang];
 const path = '/roadmap/';
 const liveTools = TOOLS.filter((x) => x.status === 'live');
 const plannedTools = TOOLS.filter((x) => x.status !== 'live');
@@ -113,6 +115,13 @@ const schema = [webPageNode(lang, localePath(lang, path), d.meta.roadmapTitle, d
           {d.roadmap.principles.map((p) => <li>{p}</li>)}
         </ul>
       </aside>
+    </div>
+  </section>
+
+  <section id="privacy" class="wrap section" aria-labelledby="privacy-heading">
+    <div class="plate stack">
+      <h2 id="privacy-heading">{consent.privacyTitle}</h2>
+      {consent.privacyBody.map((para) => <p>{para}</p>)}
     </div>
   </section>
 </BaseLayout>
