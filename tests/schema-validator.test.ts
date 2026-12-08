@@ -360,14 +360,34 @@ test('scanSchemaText handles empty, oversized, malformed JSON, unrecognized arti
     assert.equal(emptyTargets.report.targets.length, 0);
     assert.equal(emptyTargets.report.summary.totalDiagnostics, 0);
   }
+
+  // Duplicate targets must be deduplicated without double-counting diagnostics or surface rows
+  const single = scanSchemaText(SCHEMA_PRESETS.ecommerce, { targets: ['openai-responses-strict'] });
+  const dup = scanSchemaText(SCHEMA_PRESETS.ecommerce, {
+    targets: ['openai-responses-strict', 'openai-responses-strict'],
+  });
+  assert.equal(single.ok && dup.ok, true);
+  if (single.ok && dup.ok) {
+    assert.equal(dup.report.targets.length, 1);
+    assert.equal(dup.report.summary.bySurface.length, 1);
+    assert.equal(dup.report.summary.totalDiagnostics, single.report.summary.totalDiagnostics);
+  }
 });
 
 test('CLI-vs-Browser Parity: identical rule IDs, classifications, modelFamily, and JSON pointers vs model-abi-diff/dist', async (t) => {
-  const candidates = [
-    process.env.MODEL_ABI_DIFF_DIST,
-    path.resolve(process.cwd(), '../model-abi-diff/dist'),
-    path.resolve(process.cwd(), '../../OSS/model-abi-diff/dist'),
-  ].filter((p): p is string => Boolean(p));
+  const envOverride = process.env.MODEL_ABI_DIFF_DIST;
+  if (envOverride === 'none') {
+    t.skip('MODEL_ABI_DIFF_DIST=none (simulated CI skip)');
+    return;
+  }
+  const candidates = (
+    envOverride !== undefined
+      ? [envOverride]
+      : [
+          path.resolve(process.cwd(), '../model-abi-diff/dist'),
+          path.resolve(process.cwd(), '../../OSS/model-abi-diff/dist'),
+        ]
+  ).filter((p): p is string => Boolean(p));
 
   const cliRoot = candidates.find(
     (dir) =>

@@ -137,7 +137,7 @@ export async function run(page, { lang, origin }) {
   await page.click('[data-sv-filter-class="all"]');
   checks.push('classification filter works');
 
-  // Malformed JSON shows error banner and sets aria-invalid="true"
+  // Malformed JSON shows error banner, sets aria-invalid + aria-describedby, and disables report export/copy
   await page.fill('#sv-editor', '{ broken json');
   await page.waitForFunction(
     () => document.querySelector('[data-sv-banner]')?.getAttribute('data-state') === 'error',
@@ -145,24 +145,71 @@ export async function run(page, { lang, origin }) {
     T,
   );
   assert.equal(await page.getAttribute('#sv-editor', 'aria-invalid'), 'true');
-  checks.push('malformed JSON sets aria-invalid and error banner');
+  assert.equal(await page.getAttribute('#sv-editor', 'aria-describedby'), 'sv-banner-body');
+  assert.equal(await page.isDisabled('[data-sv-copy-report]'), true, 'copy disabled on invalid JSON');
+  assert.equal(await page.isDisabled('[data-sv-download-report]'), true, 'export disabled on invalid JSON');
+  await page.click('[data-sv-format]');
+  assert.equal(await page.inputValue('#sv-editor'), '{ broken json', 'format keeps invalid text intact');
+  checks.push('malformed JSON sets aria-invalid, disables copy/export, and format is safe');
 
-  // Reset restores preset and clears error state
-  await page.click('[data-sv-reset]');
+  // Minified valid clean JSON -> Format JSON pretty-prints, enables copy/export, shows clean banner
+  await page.fill(
+    '#sv-editor',
+    '{"type":"object","additionalProperties":false,"properties":{"id":{"type":"string"}},"required":["id"]}',
+  );
   await page.waitForFunction(
-    () => !document.querySelector('#sv-editor')?.hasAttribute('aria-invalid'),
+    () => document.querySelector('[data-sv-banner]')?.getAttribute('data-state') === 'clean',
     null,
     T,
   );
-  checks.push('reset restores valid preset');
+  assert.equal(await page.isDisabled('[data-sv-copy-report]'), false, 'copy re-enabled on valid JSON');
+  await page.click('[data-sv-format]');
+  const pretty = await page.inputValue('#sv-editor');
+  assert.ok(pretty.includes('\n'), 'Format JSON pretty-prints valid minified JSON');
+  checks.push('Format JSON pretty-prints valid schema and clean banner renders');
 
-  // Copy JSON report shows visible status feedback
+  // Unchecking all surfaces shows noTargets info banner; Reset restores preset, default surfaces, and filters
+  for (const box of await page.locator('[data-sv-surface]').all()) {
+    if (await box.isChecked()) await box.uncheck();
+  }
+  await page.waitForFunction(
+    () => document.querySelector('[data-sv-banner]')?.getAttribute('data-state') === 'info',
+    null,
+    T,
+  );
+  await page.click('[data-sv-filter-class="REJECT"]');
+  await page.click('[data-sv-reset]');
+  await page.waitForFunction(
+    () =>
+      !document.querySelector('#sv-editor')?.hasAttribute('aria-invalid') &&
+      document.querySelectorAll('[data-sv-surface]:checked').length === 3 &&
+      document.querySelector('[data-sv-filter-class="all"]')?.getAttribute('aria-pressed') === 'true',
+    null,
+    T,
+  );
+  checks.push('reset restores preset, default surfaces, and diagnostic filters');
+
+  // Export JSON downloads a valid JSON ScanReport file
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.click('[data-sv-download-report]'),
+  ]);
+  assert.match(download.suggestedFilename(), /^abi-report-[a-z]+\.json$/);
+  checks.push('Export JSON triggers valid report download');
+
+  // Copy JSON report shows visible status feedback (and validates clipboard JSON when permitted)
   await page.click('[data-sv-copy-report]');
   await page.waitForFunction(
     () => !!document.querySelector('[data-sv-copy-status]')?.getAttribute('data-state'),
     null,
     T,
   );
+  const copyState = await page.getAttribute('[data-sv-copy-status]', 'data-state');
+  if (copyState === 'ok') {
+    const clip = await page.evaluate(() => navigator.clipboard.readText());
+    const parsedClip = JSON.parse(clip);
+    assert.equal(parsedClip.tool, 'model-abi-diff', 'clipboard contains valid model-abi-diff JSON report');
+  }
   checks.push('copy report provides accessible status feedback');
 
   return checks;

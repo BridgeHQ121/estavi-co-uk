@@ -94,11 +94,14 @@ function init(): void {
   const bannerBodyEl = must('[data-sv-banner-body]', root);
   const listEl = must<HTMLOListElement>('[data-sv-list]', root);
 
+  const defaultSurfaceSet = new Set<ApiSurface>(data.defaultSurfaces);
+
   const state = {
     activePreset: data.defaultPreset as SchemaPresetId,
     filterClass: 'all' as 'all' | Classification,
     filterProvider: 'all' as 'all' | ProviderId,
     lastReport: null as ScanReport | null,
+    lastScannedText: '',
     lastCopyMsg: '',
     copyTimer: 0,
   };
@@ -293,7 +296,7 @@ function init(): void {
         h(
           'tr',
           { 'data-sv-surface-row': row.apiSurface },
-          h('th', { scope: 'row', class: 'ltr' }, t.surfaceNames[row.apiSurface]),
+          h('th', { scope: 'row' }, t.surfaceNames[row.apiSurface]),
           h('td', { class: row.REJECT > 0 ? 'n sv-num-bad' : 'n sv-num-zero' }, num(row.REJECT)),
           h(
             'td',
@@ -314,6 +317,7 @@ function init(): void {
   function runScan(speak = false): void {
     syncPresetButtons();
     const targets = selectedSurfaces();
+    state.lastScannedText = editor.value;
     const outcome = scanSchemaText(editor.value, {
       targets,
       assumeStrict: assumeStrictBox.checked,
@@ -322,7 +326,10 @@ function init(): void {
 
     if (!outcome.ok) {
       state.lastReport = null;
+      copyBtn.disabled = true;
+      downloadBtn.disabled = true;
       editor.setAttribute('aria-invalid', 'true');
+      editor.setAttribute('aria-describedby', 'sv-banner-body');
       kindBadge.textContent = '—';
       countEls.REJECT.textContent = '0';
       countEls.SILENT_STRIP.textContent = '0';
@@ -341,7 +348,10 @@ function init(): void {
     }
 
     editor.removeAttribute('aria-invalid');
+    editor.removeAttribute('aria-describedby');
     state.lastReport = outcome.report;
+    copyBtn.disabled = false;
+    downloadBtn.disabled = false;
     kindBadge.textContent = t.kinds[outcome.artifact.kind];
 
     const counts = outcome.report.summary.counts;
@@ -413,6 +423,13 @@ function init(): void {
 
   resetBtn.addEventListener('click', () => {
     editor.value = data.presets[state.activePreset];
+    for (const box of surfaceBoxes) {
+      box.checked = defaultSurfaceSet.has(box.value as ApiSurface);
+    }
+    assumeStrictBox.checked = false;
+    state.filterClass = 'all';
+    state.filterProvider = 'all';
+    syncFilterButtons();
     runScan(true);
   });
 
@@ -442,18 +459,24 @@ function init(): void {
     });
   }
 
+  function ensureFreshReport(): ScanReport | null {
+    if (editor.value !== state.lastScannedText) {
+      runScan(false);
+    }
+    return state.lastReport;
+  }
+
   copyBtn.addEventListener('click', async () => {
-    const payload = state.lastReport
-      ? JSON.stringify(state.lastReport, null, 2)
-      : editor.value;
-    const ok = await copyText(payload);
+    const report = ensureFreshReport();
+    if (!report) return;
+    const ok = await copyText(JSON.stringify(report, null, 2));
     showCopyFeedback(ok);
   });
 
   downloadBtn.addEventListener('click', () => {
-    const payload = state.lastReport
-      ? JSON.stringify(state.lastReport, null, 2)
-      : editor.value;
+    const report = ensureFreshReport();
+    if (!report) return;
+    const payload = JSON.stringify(report, null, 2);
     downloadText(`abi-report-${state.activePreset}.json`, 'application/json', `${payload}\n`);
   });
 

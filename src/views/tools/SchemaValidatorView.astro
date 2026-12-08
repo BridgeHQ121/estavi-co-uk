@@ -5,7 +5,7 @@
  * src/scripts/schema-validator.ts wires the pure browser engine in src/lib/engines/schema-validator.ts
  * using DOM helpers only (strict CSP: zero inline styles or inline executable scripts).
  */
-import type { Lang } from '../../lib/locales.ts';
+import { formatNumber, type Lang } from '../../lib/locales.ts';
 import Plate from '../../components/Plate.astro';
 import { t } from '../../lib/i18n/index.ts';
 import { serializeJsonLd } from '../../lib/xml.ts';
@@ -16,6 +16,7 @@ import {
   REPOSITORY_URL,
   SCHEMA_PRESETS,
   SCHEMA_PRESET_IDS,
+  scanSchemaText,
   type ApiSurface,
 } from '../../lib/engines/schema-validator.ts';
 import '../../styles/tools/schema-validator.css';
@@ -28,6 +29,15 @@ const d = t(lang);
 const sv = d.schemaValidator;
 const figLabel = d.common.figure;
 const defaultSurfaceSet = new Set<ApiSurface>(DEFAULT_TARGET_SURFACES);
+const num = (v: number): string => formatNumber(lang, v, { maximumFractionDigits: 0 });
+
+/* Build-time evaluation of the default preset prevents 0/0/0 flash and Plate 06.2 CLS before hydration. */
+const initialOutcome = scanSchemaText(SCHEMA_PRESETS.ecommerce, { virtualName: 'ecommerce.json' });
+const initialCounts = initialOutcome.ok
+  ? initialOutcome.report.summary.counts
+  : { REJECT: 0, SILENT_STRIP: 0, UNKNOWN: 0 };
+const initialSurfaces = initialOutcome.ok ? initialOutcome.report.summary.bySurface : [];
+const initialSchemas = initialOutcome.ok ? initialOutcome.artifactReport.schemas : [];
 
 const { methodology: _methodology, metaTitle: _metaTitle, metaDescription: _metaDescription, intro: _intro, ...strings } = sv;
 const data = {
@@ -108,7 +118,10 @@ const data = {
       <div class="field">
         <div class="sv-editor-head">
           <label for="sv-editor">{sv.editorLabel}</label>
-          <span class="sv-kind-badge ltr" data-sv-kind>{sv.kinds['json-schema']}</span>
+          <span class="sv-kind-badge">
+            <span class="visually-hidden">{`${sv.detectedKind}: `}</span>
+            <span data-sv-kind>{sv.kinds['json-schema']}</span>
+          </span>
         </div>
         <textarea
           id="sv-editor"
@@ -135,17 +148,17 @@ const data = {
       <div class="sv-counts" aria-label={sv.summaryTitle}>
         <div class="sv-count-card sv-count-reject">
           <span class="sv-count-label ltr"><span aria-hidden="true">✕</span> {sv.classifications.REJECT}</span>
-          <span class="sv-count-num mono-num" data-sv-count="REJECT">0</span>
+          <span class="sv-count-num mono-num" data-sv-count="REJECT">{num(initialCounts.REJECT)}</span>
           <span class="sv-count-hint">{sv.classificationHints.REJECT}</span>
         </div>
         <div class="sv-count-card sv-count-strip">
           <span class="sv-count-label ltr"><span aria-hidden="true">⚠</span> {sv.classifications.SILENT_STRIP}</span>
-          <span class="sv-count-num mono-num" data-sv-count="SILENT_STRIP">0</span>
+          <span class="sv-count-num mono-num" data-sv-count="SILENT_STRIP">{num(initialCounts.SILENT_STRIP)}</span>
           <span class="sv-count-hint">{sv.classificationHints.SILENT_STRIP}</span>
         </div>
         <div class="sv-count-card sv-count-unknown">
           <span class="sv-count-label ltr"><span aria-hidden="true">?</span> {sv.classifications.UNKNOWN}</span>
-          <span class="sv-count-num mono-num" data-sv-count="UNKNOWN">0</span>
+          <span class="sv-count-num mono-num" data-sv-count="UNKNOWN">{num(initialCounts.UNKNOWN)}</span>
           <span class="sv-count-hint">{sv.classificationHints.UNKNOWN}</span>
         </div>
       </div>
@@ -163,12 +176,58 @@ const data = {
               <th scope="col" class="n">{sv.colTotal}</th>
             </tr>
           </thead>
-          <tbody data-sv-surface-rows></tbody>
+          <tbody data-sv-surface-rows>
+            {
+              initialSurfaces.map((row) => (
+                <tr data-sv-surface-row={row.apiSurface}>
+                  <th scope="row">{sv.surfaceNames[row.apiSurface]}</th>
+                  <td class={row.REJECT > 0 ? 'n sv-num-bad' : 'n sv-num-zero'}>{num(row.REJECT)}</td>
+                  <td class={row.SILENT_STRIP > 0 ? 'n sv-num-strip' : 'n sv-num-zero'}>{num(row.SILENT_STRIP)}</td>
+                  <td class={row.UNKNOWN > 0 ? 'n sv-num-unknown' : 'n sv-num-zero'}>{num(row.UNKNOWN)}</td>
+                  <td class="n">{num(row.total)}</td>
+                </tr>
+              ))
+            }
+          </tbody>
         </table>
       </div>
 
       <h3 class="label sv-subhead">{sv.metricsTitle}</h3>
-      <div class="sv-metrics-wrap" data-sv-metrics></div>
+      <div class="sv-metrics-wrap" data-sv-metrics>
+        {
+          initialSchemas.map((entry) => {
+            const m = entry.metrics;
+            const cells = [
+              { label: sv.metricDepth, value: num(m.maxDepth), warn: m.maxDepth > 10 },
+              { label: sv.metricObjects, value: num(m.objectCount), warn: false },
+              { label: sv.metricProperties, value: num(m.propertyCount), warn: m.propertyCount > 5_000 },
+              { label: sv.metricOptional, value: num(m.optionalPropertyCount), warn: false },
+              { label: sv.metricUnions, value: num(m.unionCount), warn: m.unionCount >= 12 },
+              { label: sv.metricEnums, value: num(m.enumValueCount), warn: m.enumValueCount > 1_000 },
+              { label: sv.metricCycles, value: num(m.cycles.length), warn: m.cycles.some((c) => !c.bounded) },
+              { label: sv.metricScore, value: num(m.complexityScore), warn: m.complexityScore > 120 },
+            ];
+            return (
+              <div class="sv-schema-metric-block">
+                {(initialSchemas.length > 1 || entry.name) && (
+                  <p class="sv-schema-metric-title">
+                    <span class="label">{sv.metricSchema}</span>
+                    <code class="ltr">{entry.name || entry.pointerPrefix}</code>
+                  </p>
+                )}
+                <dl class="sv-metrics">
+                  {cells.map((cell) => (
+                    <div class={cell.warn ? 'sv-metric sv-metric-warn' : 'sv-metric'}>
+                      <dt class="label">{cell.label}</dt>
+                      <dd class="mono-num">{cell.value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
+            );
+          })
+        }
+      </div>
 
       <div class="sv-export-bar">
         <div class="sv-copy-row">
@@ -221,7 +280,7 @@ const data = {
 
     <div class="sv-banner" data-sv-banner hidden>
       <p class="sv-banner-title" data-sv-banner-title></p>
-      <p class="sv-banner-body" data-sv-banner-body></p>
+      <p class="sv-banner-body" id="sv-banner-body" data-sv-banner-body></p>
     </div>
 
     <ol class="sv-diag-list" data-sv-list aria-label={sv.diagnosticsTitle}></ol>

@@ -2,7 +2,7 @@
 /**
  * Comprehensive real-browser Playwright QA + WCAG 2.2 AA axe-core + interactive E2E suite
  * for estavi.co.uk across viewports, light/dark schemes, RTL (FA/AR), CJK (ZH/JA),
- * UK PECR opt-in consent gate, and all three browser-only engineering instruments.
+ * UK PECR opt-in consent gate, and all four browser-only engineering instruments.
  */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -70,12 +70,15 @@ async function checkMatrixPage(label, route, { width, height, scheme, lang, dir,
   }
 }
 
-async function checkInteractiveTool(name, runner, lang = 'en', width = 1440, scheme = 'light', screenshot = null) {
+async function checkInteractiveTool(name, runner, lang = 'en', width = 1440, scheme = 'light', screenshot = null, opts = {}) {
   const { context, report } = await siteContext(browser, {
     distDir: DIST,
     viewport: { width, height: width < 600 ? 812 : 900 },
     colorScheme: scheme,
   });
+  if (opts.grantClipboard) {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: ORIGIN });
+  }
   const page = await context.newPage();
   try {
     const checks = await runner(page, { lang, origin: ORIGIN });
@@ -101,6 +104,45 @@ async function checkInteractiveTool(name, runner, lang = 'en', width = 1440, sch
   }
 }
 
+async function checkHomeSchemaPreview(lang = 'en') {
+  const { context, report } = await siteContext(browser, {
+    distDir: DIST,
+    viewport: { width: 1440, height: 900 },
+    colorScheme: lang === 'fa' ? 'dark' : 'light',
+  });
+  const page = await context.newPage();
+  const route = lang === 'en' ? '/' : `/${lang}/`;
+  try {
+    await page.goto(`${ORIGIN}${route}`, { waitUntil: 'load' });
+    // 1. Clean schema -> data-state="clean"
+    await page.fill(
+      '#pv-schema-input',
+      '{"type":"object","additionalProperties":false,"properties":{"id":{"type":"string"}},"required":["id"]}',
+    );
+    await page.waitForFunction(() => document.querySelector('.preview-schema')?.getAttribute('data-state') === 'clean', null, { timeout: 5000 });
+    assert.equal(await page.getAttribute('#pv-schema-input', 'aria-invalid'), null);
+    // 2. UNKNOWN-only schema -> data-state="unknown" (not clean!)
+    await page.fill(
+      '#pv-schema-input',
+      '{"type":"object","additionalProperties":false,"properties":{"email":{"type":"string","format":"email"}},"required":["email"]}',
+    );
+    await page.waitForFunction(() => document.querySelector('.preview-schema')?.getAttribute('data-state') === 'unknown', null, { timeout: 5000 });
+    // 3. Invalid JSON -> data-state="reject" + aria-invalid="true"
+    await page.fill('#pv-schema-input', '{ broken');
+    await page.waitForFunction(() => document.querySelector('#pv-schema-input')?.getAttribute('aria-invalid') === 'true', null, { timeout: 5000 });
+    assert.equal(await page.getAttribute('.preview-schema', 'data-state'), 'reject');
+    assert.equal(report.consoleErrors.length, 0);
+    assert.equal(report.cspViolations.length, 0);
+    passed += 1;
+    console.log(`PASS E2E home-schema-preview[${lang}]`);
+  } catch (err) {
+    failures.push(`E2E home-schema-preview[${lang}]: ${err?.message ?? err}`);
+    console.error(`FAIL E2E home-schema-preview[${lang}]: ${err?.message ?? err}`);
+  } finally {
+    await context.close();
+  }
+}
+
 try {
   // 1. Responsive + WCAG 2.2 AA matrix across scripts, themes & routes
   await checkMatrixPage('en-desktop-light-home', '/', { width: 1440, height: 900, scheme: 'light', lang: 'en', dir: 'ltr', screenshot: 'en-light-1440-home.png' });
@@ -116,9 +158,13 @@ try {
   await checkInteractiveTool('neural-autograd', runAutograd, 'en', 1440, 'dark', 'en-dark-1440-autograd.png');
   await checkInteractiveTool('merkle-verifier', runMerkle, 'en', 1440, 'light', 'en-light-1440-merkle.png');
   await checkInteractiveTool('merkle-verifier', runMerkle, 'fa', 375, 'light');
-  await checkInteractiveTool('schema-validator', runSchemaValidator, 'en', 1440, 'light', 'en-light-1440-schema-validator.png');
-  await checkInteractiveTool('schema-validator', runSchemaValidator, 'en', 1440, 'dark', 'en-dark-1440-schema-validator.png');
-  await checkInteractiveTool('schema-validator', runSchemaValidator, 'fa', 375, 'light', 'fa-light-375-schema-validator.png');
+  await checkInteractiveTool('schema-validator', runSchemaValidator, 'en', 1440, 'light', 'en-light-1440-schema-validator.png', { grantClipboard: true });
+  await checkInteractiveTool('schema-validator', runSchemaValidator, 'en', 1440, 'dark', 'en-dark-1440-schema-validator.png', { grantClipboard: true });
+  await checkInteractiveTool('schema-validator', runSchemaValidator, 'fa', 375, 'light', 'fa-light-375-schema-validator.png', { grantClipboard: true });
+  await checkInteractiveTool('schema-validator', runSchemaValidator, 'ar', 375, 'light');
+  await checkInteractiveTool('schema-validator', runSchemaValidator, 'de', 375, 'light');
+  await checkHomeSchemaPreview('en');
+  await checkHomeSchemaPreview('fa');
 } finally {
   await browser.close();
 }

@@ -379,7 +379,7 @@ export const fa: Dict = {
     presets: 'نمونه‌های آماده',
     presetNames: {
       ecommerce: 'طرح‌وارهٔ فروشگاهی (حذف خاموش)',
-      mcp: 'فهرست MCP tools/list (ارجاع $ref و فیلد اختیاری)',
+      mcp: 'فهرست MCP tools/list (ارجاع‌های بازگشتی و اختیاری)',
       multifeature: 'درخواست چندقابلیتی (thinking و ابزارها)',
       stress: 'عمق ۱۱ و چرخهٔ بازگشتی نامحدود',
     },
@@ -389,7 +389,7 @@ export const fa: Dict = {
       'openai-chat-strict': 'OpenAI Chat Completions (حالت strict)',
       'anthropic-messages-output-config': 'Anthropic Messages (ساختار output_config)',
       'anthropic-tools-strict': 'ابزارهای Anthropic (حالت strict)',
-      'gemini-interactions-2026-05': 'Gemini Interactions (نسخهٔ 2026-05-20)',
+      'gemini-interactions-2026-05': 'Gemini Interactions (2026-05-20)',
       'gemini-generate-content-legacy': 'Gemini generateContent (قدیمی)',
     },
     assumeStrict: 'فرض strict: true برای ابزارهای بدون برچسب',
@@ -456,7 +456,7 @@ export const fa: Dict = {
     announceError: 'خطای بررسی: {message}',
     methodology: [
       'تجزیه‌گر به‌صورت خودکار طرح‌واره‌های مستقل JSON Schema، فهرست‌های MCP tools/list و پیکربندی درخواست‌ها (OpenAI Responses text.format، Chat Completions response_format، Anthropic output_config.format و Gemini response_format) را بدون هیچ وابستگی شبکه یا Node شناسایی می‌کند.',
-      'یک تحلیل‌گر قطعیِ دوگذره تمام گره‌های فیزیکی طرح‌واره را با اشاره‌گرهای RFC 6901 پیمایش می‌کند و یک پیمایش DFS منطقیِ آگاه از چرخه را اجرا می‌کند تا عمق واقعی تودرتویی، شمارش رشته‌ها و مقادیر شمارشی، تکرار کران آرایه و وجود مسیر خروج در چرخه‌های $ref را بسنجد.',
+      'یک تحلیل‌گر قطعیِ دوگذره تمام گره‌های فیزیکی طرح‌واره را با اشاره‌گرهای RFC 6901 پیمایش می‌کند و یک پیمایش DFS منطقیِ آگاه از چرخه را اجرا می‌کند تا عمق واقعی تودرتویی، شمارش رشته‌ها و مقادیر شمارشی، تکرار کران آرایه و وجود مسیر خروج در چرخه‌های ارجاع را بسنجد.',
       'بسته‌های قاعدهٔ هر ارائه‌دهنده هر یافته را در یکی از سه ردهٔ REJECT (احتمال خطای HTTP 400 یا شکست کامپایل دستور زبان)، SILENT_STRIP (نادیده‌گرفتن خاموش در رمزگشایی مقید بدون خطا) یا UNKNOWN (وابسته به نسخهٔ مدل یا تنظیمات اختیاری) قرار می‌دهند؛ هم‌تراز با موتور CLI ابزار model-abi-diff.',
       'هر قاعده دارای نشانی مستند رسمی و تاریخ تأیید است؛ آزمون‌های واحد برابری دقیق شناسهٔ قاعده، رده‌بندی و اشاره‌گر JSON را میان موتور مرورگر و نسخهٔ CLI تضمین می‌کنند.',
     ],

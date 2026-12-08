@@ -187,16 +187,25 @@
 }
 
 /* ---------- Surface breakdown table ---------- */
+.sv-surface-table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
 .sv-surface-table th,
 .sv-surface-table td {
-  padding: var(--space-2);
+  padding: var(--space-2) 0.35rem;
+}
+.sv-surface-table thead th {
+  letter-spacing: 0.02em;
+  white-space: nowrap;
 }
 .sv-surface-table tbody th {
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
   font-size: var(--step--2);
   font-weight: 500;
   color: var(--ink);
-  overflow-wrap: anywhere;
+  min-inline-size: 9rem;
+  overflow-wrap: break-word;
 }
 .sv-num-bad {
   color: var(--sv-reject-ink);
@@ -258,7 +267,8 @@
 .sv-metric dt {
   margin: 0;
   line-height: 1.3;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  hyphens: auto;
 }
 .sv-metric dd {
   margin: var(--space-1) 0 0;
@@ -501,7 +511,9 @@
 }
 
 :root[data-script='persian'] .sv-root .btn-small,
-:root[data-script='arabic'] .sv-root .btn-small {
+:root[data-script='arabic'] .sv-root .btn-small,
+:root[data-script='persian'] .sv-kind-badge,
+:root[data-script='arabic'] .sv-kind-badge {
   font-family: var(--font-sans);
   letter-spacing: 0;
   font-size: var(--step--1);

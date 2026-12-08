@@ -441,6 +441,10 @@ tr.is-current .readout-fill {
   min-block-size: 6.5rem;
   tab-size: 2;
 }
+.pv-schema-input[aria-invalid='true'] {
+  border-color: var(--bad);
+  background: var(--bad-wash);
+}
 .pv-schema-status {
   margin: 0;
   font-size: var(--step--1);
@@ -452,6 +456,9 @@ tr.is-current .readout-fill {
 }
 .preview-schema[data-state='strip'] .pv-schema-status {
   color: light-dark(#764a0a, #f6c26b);
+}
+.preview-schema[data-state='unknown'] .pv-schema-status {
+  color: light-dark(#174cb0, #8cb8ff);
 }
 
 /* Guides index. */

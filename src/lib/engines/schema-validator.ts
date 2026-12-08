@@ -71,7 +71,9 @@ export function scanArtifacts(
   options: { readonly targets?: readonly ApiSurface[]; readonly assumeStrict?: boolean } = {},
 ): ScanReport {
   const targets =
-    options.targets !== undefined ? [...options.targets] : [...DEFAULT_TARGET_SURFACES];
+    options.targets !== undefined
+      ? Array.from(new Set(options.targets))
+      : [...DEFAULT_TARGET_SURFACES];
 
   const evalOptions =
     options.assumeStrict !== undefined ? { assumeStrict: options.assumeStrict } : {};

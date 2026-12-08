@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Estavi Workshop — open-source, zero-signup interactive instruments for AI and systems engineering (token economics, autograd, Merkle proofs) in 10 languages.",
+  "description": "Estavi Workshop — open-source, zero-signup interactive instruments for AI and systems engineering (token economics, autograd, Merkle proofs, schema ABI validation) in 10 languages.",
   "license": "MIT",
   "author": "Sina Estavi (https://sinaestavi.com/)",
   "repository": {
