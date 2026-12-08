@@ -16,12 +16,13 @@ import { SUPPORT_PROMPT } from '../lib/presets.ts';
 import { countTokens, tokenize } from '../lib/engines/tokenizer.ts';
 import { MLP, makeDataset, trainStep } from '../lib/engines/autograd.ts';
 import { buildTree } from '../lib/engines/merkle.ts';
-import { MAX_INPUT_CHARS, scanSchemaText, type SurfaceSummary } from '../lib/engines/schema-validator.ts';
+import { scanSchemaText, type SurfaceSummary } from '../lib/engines/schema-validator.ts';
 import {
   MERKLE_PREVIEW_LAYOUT,
   MERKLE_PREVIEW_LEAVES,
   MERKLE_PREVIEW_TAMPER_INDEX,
   SCHEMA_PREVIEW_DEFAULT,
+  SCHEMA_PREVIEW_SURFACE_LABELS,
   TOKEN_PREVIEW_CHIPS,
   TRAIN_PREVIEW,
   scatterXY,
@@ -118,7 +119,7 @@ const clientData = {
   schemaInvalid: h.previewSchemaInvalid,
   schemaSummary: h.previewSchemaSummary,
   schemaOk: h.previewSchemaOk,
-  providers: d.schemaValidator.providers,
+  schemaErrors: d.schemaValidator.errors,
 };
 
 const path = '/';
@@ -276,10 +277,10 @@ const runLocally = `git clone ${REPO_URL}.git\ncd estavi-co-uk\nnpm ci\nnpm run 
 
               {tool.id === 'schema-validator' && (
                 <div class="preview preview-schema" data-state={schemaState}>
-                  <ul class="pv-schema-rows" data-pv-schema-rows>
+                  <ul class="pv-schema-rows" data-pv-schema-rows data-clarity-mask="true">
                     {schemaSurfaces.map((row) => (
                       <li class="pv-schema-row" data-pv-surface={row.apiSurface}>
-                        <span class="pv-schema-provider ltr">{d.schemaValidator.providers[row.provider]}</span>
+                        <span class="pv-schema-provider ltr">{SCHEMA_PREVIEW_SURFACE_LABELS[row.apiSurface]}</span>
                         <span class="pv-schema-pills ltr">
                           {row.total === 0 ? (
                             <span class="pv-schema-pill pv-pill-ok">{h.previewSchemaOk}</span>
@@ -302,14 +303,13 @@ const runLocally = `git clone ${REPO_URL}.git\ncd estavi-co-uk\nnpm ci\nnpm run 
                     class="pv-schema-input ltr"
                     dir="ltr"
                     rows="5"
-                    maxlength={MAX_INPUT_CHARS}
                     spellcheck="false"
                     autocomplete="off"
                     autocapitalize="off"
                     data-clarity-mask="true"
                     set:text={SCHEMA_PREVIEW_DEFAULT}
                   ></textarea>
-                  <p class="pv-schema-status" id="pv-schema-status" data-pv-schema-status aria-live="polite">
+                  <p class="pv-schema-status" id="pv-schema-status" data-pv-schema-status data-clarity-mask="true" aria-live="polite">
                     {schemaInitialSummary}
                   </p>
                 </div>

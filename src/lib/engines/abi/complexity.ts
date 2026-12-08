@@ -1,6 +1,10 @@
 import { isJsonObject, isStringArray, joinPointer, resolveLocalRef } from './json-pointer.ts';
 import type { ComplexityMetrics, JsonObject, RefCycle } from './types.ts';
 
+export const MAX_WALK_DEPTH = 512;
+export const MAX_ESCAPE_STEPS = 4096;
+const MAX_TOTAL_ESCAPE_STEPS = 32_768;
+
 export interface VisitedSchemaNode {
   readonly node: JsonObject;
   readonly pointer: string;
@@ -19,19 +23,26 @@ export function walkSchemaNodes(
 ): void {
   const activeObjects = new Set<JsonObject>();
 
-  function visit(node: JsonObject, pointer: string, depth: number, isRoot: boolean): void {
-    if (activeObjects.has(node)) {
+  function visit(
+    node: JsonObject,
+    pointer: string,
+    depth: number,
+    isRoot: boolean,
+    recursionDepth: number,
+  ): void {
+    if (recursionDepth >= MAX_WALK_DEPTH || activeObjects.has(node)) {
       return;
     }
     activeObjects.add(node);
 
     try {
       visitor({ node, pointer, isRoot, depth });
+      const nextRecursion = recursionDepth + 1;
 
       if (isJsonObject(node.properties)) {
         for (const [key, propVal] of Object.entries(node.properties)) {
           if (isJsonObject(propVal)) {
-            visit(propVal, joinPointer(pointer, 'properties', key), depth + 1, false);
+            visit(propVal, joinPointer(pointer, 'properties', key), depth + 1, false, nextRecursion);
           }
         }
       }
@@ -39,7 +50,13 @@ export function walkSchemaNodes(
       if (isJsonObject(node.patternProperties)) {
         for (const [key, propVal] of Object.entries(node.patternProperties)) {
           if (isJsonObject(propVal)) {
-            visit(propVal, joinPointer(pointer, 'patternProperties', key), depth + 1, false);
+            visit(
+              propVal,
+              joinPointer(pointer, 'patternProperties', key),
+              depth + 1,
+              false,
+              nextRecursion,
+            );
           }
         }
       }
@@ -50,6 +67,7 @@ export function walkSchemaNodes(
           joinPointer(pointer, 'additionalProperties'),
           depth + 1,
           false,
+          nextRecursion,
         );
       }
 
@@ -59,15 +77,16 @@ export function walkSchemaNodes(
           joinPointer(pointer, 'unevaluatedProperties'),
           depth + 1,
           false,
+          nextRecursion,
         );
       }
 
       if (isJsonObject(node.items)) {
-        visit(node.items, joinPointer(pointer, 'items'), depth + 1, false);
+        visit(node.items, joinPointer(pointer, 'items'), depth + 1, false, nextRecursion);
       } else if (Array.isArray(node.items)) {
         node.items.forEach((item, index) => {
           if (isJsonObject(item)) {
-            visit(item, joinPointer(pointer, 'items', index), depth + 1, false);
+            visit(item, joinPointer(pointer, 'items', index), depth + 1, false, nextRecursion);
           }
         });
       }
@@ -75,7 +94,13 @@ export function walkSchemaNodes(
       if (Array.isArray(node.prefixItems)) {
         node.prefixItems.forEach((item, index) => {
           if (isJsonObject(item)) {
-            visit(item, joinPointer(pointer, 'prefixItems', index), depth + 1, false);
+            visit(
+              item,
+              joinPointer(pointer, 'prefixItems', index),
+              depth + 1,
+              false,
+              nextRecursion,
+            );
           }
         });
       }
@@ -86,11 +111,12 @@ export function walkSchemaNodes(
           joinPointer(pointer, 'unevaluatedItems'),
           depth + 1,
           false,
+          nextRecursion,
         );
       }
 
       if (isJsonObject(node.contains)) {
-        visit(node.contains, joinPointer(pointer, 'contains'), depth + 1, false);
+        visit(node.contains, joinPointer(pointer, 'contains'), depth + 1, false, nextRecursion);
       }
 
       for (const combinator of ['anyOf', 'oneOf', 'allOf'] as const) {
@@ -98,7 +124,7 @@ export function walkSchemaNodes(
         if (Array.isArray(branches)) {
           branches.forEach((branch, index) => {
             if (isJsonObject(branch)) {
-              visit(branch, joinPointer(pointer, combinator, index), depth, false);
+              visit(branch, joinPointer(pointer, combinator, index), depth, false, nextRecursion);
             }
           });
         }
@@ -107,14 +133,20 @@ export function walkSchemaNodes(
       for (const conditional of ['if', 'then', 'else', 'not'] as const) {
         const branch = node[conditional];
         if (isJsonObject(branch)) {
-          visit(branch, joinPointer(pointer, conditional), depth, false);
+          visit(branch, joinPointer(pointer, conditional), depth, false, nextRecursion);
         }
       }
 
       if (isJsonObject(node.dependentSchemas)) {
         for (const [depKey, depSchema] of Object.entries(node.dependentSchemas)) {
           if (isJsonObject(depSchema)) {
-            visit(depSchema, joinPointer(pointer, 'dependentSchemas', depKey), depth, false);
+            visit(
+              depSchema,
+              joinPointer(pointer, 'dependentSchemas', depKey),
+              depth,
+              false,
+              nextRecursion,
+            );
           }
         }
       }
@@ -124,7 +156,7 @@ export function walkSchemaNodes(
         if (isJsonObject(defs)) {
           for (const [defName, defVal] of Object.entries(defs)) {
             if (isJsonObject(defVal)) {
-              visit(defVal, joinPointer(pointer, defsKey, defName), 0, false);
+              visit(defVal, joinPointer(pointer, defsKey, defName), 0, false, nextRecursion);
             }
           }
         }
@@ -135,7 +167,7 @@ export function walkSchemaNodes(
   }
 
   const rootPointer = pointerPrefix === '' ? '/' : pointerPrefix;
-  visit(schema, rootPointer, 0, true);
+  visit(schema, rootPointer, 0, true, 0);
 }
 
 interface RefStackFrame {
@@ -155,12 +187,25 @@ interface DfsResult {
   readonly truncated: boolean;
 }
 
+interface EscapeBudget {
+  remaining: number;
+  exhausted: boolean;
+}
+
 function isDefinitelyNonRecursiveEscape(
   branch: JsonObject,
   activeKeys: ReadonlySet<string>,
   root: JsonObject,
   visitedKeys = new Set<string>(),
+  budget: EscapeBudget = { remaining: MAX_ESCAPE_STEPS, exhausted: false },
+  callDepth = 0,
 ): boolean {
+  if (budget.remaining <= 0 || callDepth >= MAX_WALK_DEPTH) {
+    budget.exhausted = true;
+    return false;
+  }
+  budget.remaining -= 1;
+
   if (typeof branch.$ref === 'string') {
     const resolved = resolveLocalRef(root, branch.$ref);
     if (!resolved) {
@@ -172,7 +217,14 @@ function isDefinitelyNonRecursiveEscape(
     }
     const nextVisited = new Set(visitedKeys);
     nextVisited.add(key);
-    return isDefinitelyNonRecursiveEscape(resolved.target, activeKeys, root, nextVisited);
+    return isDefinitelyNonRecursiveEscape(
+      resolved.target,
+      activeKeys,
+      root,
+      nextVisited,
+      budget,
+      callDepth + 1,
+    );
   }
 
   if (branch.type === 'null') {
@@ -181,7 +233,7 @@ function isDefinitelyNonRecursiveEscape(
   if (Array.isArray(branch.type) && branch.type.includes('null')) {
     return true;
   }
-  if ('const' in branch) {
+  if (Object.hasOwn(branch, 'const')) {
     return true;
   }
   if (Array.isArray(branch.enum) && branch.enum.length > 0) {
@@ -204,20 +256,41 @@ function isDefinitelyNonRecursiveEscape(
       return true;
     }
     if (isJsonObject(branch.items)) {
-      return isDefinitelyNonRecursiveEscape(branch.items, activeKeys, root, visitedKeys);
+      return isDefinitelyNonRecursiveEscape(
+        branch.items,
+        activeKeys,
+        root,
+        visitedKeys,
+        budget,
+        callDepth + 1,
+      );
     }
     if (Array.isArray(branch.items)) {
       return branch.items.every((item, idx) =>
         idx >= minItems || !isJsonObject(item)
           ? true
-          : isDefinitelyNonRecursiveEscape(item, activeKeys, root, visitedKeys),
+          : isDefinitelyNonRecursiveEscape(
+              item,
+              activeKeys,
+              root,
+              visitedKeys,
+              budget,
+              callDepth + 1,
+            ),
       );
     }
     if (Array.isArray(branch.prefixItems)) {
       return branch.prefixItems.every((item, idx) =>
         idx >= minItems || !isJsonObject(item)
           ? true
-          : isDefinitelyNonRecursiveEscape(item, activeKeys, root, visitedKeys),
+          : isDefinitelyNonRecursiveEscape(
+              item,
+              activeKeys,
+              root,
+              visitedKeys,
+              budget,
+              callDepth + 1,
+            ),
       );
     }
     return true;
@@ -231,32 +304,44 @@ function isDefinitelyNonRecursiveEscape(
     if (!isJsonObject(branch.properties)) {
       return true;
     }
+    const props = branch.properties;
     return required.every((reqKey) => {
-      const prop = branch.properties && isJsonObject(branch.properties)
-        ? branch.properties[reqKey]
-        : undefined;
+      const prop = Object.hasOwn(props, reqKey) ? props[reqKey] : undefined;
       if (!isJsonObject(prop)) {
         return true;
       }
-      return isDefinitelyNonRecursiveEscape(prop, activeKeys, root, visitedKeys);
+      return isDefinitelyNonRecursiveEscape(
+        prop,
+        activeKeys,
+        root,
+        visitedKeys,
+        budget,
+        callDepth + 1,
+      );
     });
   }
 
   if (Array.isArray(branch.anyOf)) {
     return branch.anyOf.some(
-      (sub) => isJsonObject(sub) && isDefinitelyNonRecursiveEscape(sub, activeKeys, root, visitedKeys),
+      (sub) =>
+        isJsonObject(sub) &&
+        isDefinitelyNonRecursiveEscape(sub, activeKeys, root, visitedKeys, budget, callDepth + 1),
     );
   }
 
   if (Array.isArray(branch.oneOf)) {
     return branch.oneOf.some(
-      (sub) => isJsonObject(sub) && isDefinitelyNonRecursiveEscape(sub, activeKeys, root, visitedKeys),
+      (sub) =>
+        isJsonObject(sub) &&
+        isDefinitelyNonRecursiveEscape(sub, activeKeys, root, visitedKeys, budget, callDepth + 1),
     );
   }
 
   if (Array.isArray(branch.allOf) && branch.allOf.length > 0) {
     return branch.allOf.every(
-      (sub) => !isJsonObject(sub) || isDefinitelyNonRecursiveEscape(sub, activeKeys, root, visitedKeys),
+      (sub) =>
+        !isJsonObject(sub) ||
+        isDefinitelyNonRecursiveEscape(sub, activeKeys, root, visitedKeys, budget, callDepth + 1),
     );
   }
 
@@ -405,10 +490,11 @@ export function analyzeSchemaComplexity(
   const MAX_LOGICAL_DEPTH = 64;
   const MAX_DFS_VISITS = 20_000;
   let dfsVisits = 0;
+  let totalEscapeRemaining = MAX_TOTAL_ESCAPE_STEPS;
   let hitMaxDepth = false;
   let hitMaxVisits = false;
 
-  function dfs(node: JsonObject, pointer: string, depth: number): DfsResult {
+  function dfs(node: JsonObject, pointer: string, depth: number, callDepth = 0): DfsResult {
     dfsVisits += 1;
     if (dfsVisits > MAX_DFS_VISITS) {
       hitMaxVisits = true;
@@ -417,10 +503,11 @@ export function analyzeSchemaComplexity(
     if (depth > maxDepth) {
       maxDepth = depth;
     }
-    if (depth >= MAX_LOGICAL_DEPTH) {
+    if (depth >= MAX_LOGICAL_DEPTH || callDepth >= MAX_WALK_DEPTH) {
       hitMaxDepth = true;
       return { maxRelDepth: 0, minAncestorIndex: Number.POSITIVE_INFINITY, truncated: true };
     }
+    const nextCallDepth = callDepth + 1;
 
     let localMaxRel = 0;
     let minAncestorIndex = Number.POSITIVE_INFINITY;
@@ -472,7 +559,7 @@ export function analyzeSchemaComplexity(
                 ? '/'
                 : pointerPrefix
               : `${pointerPrefix === '/' ? '' : pointerPrefix}${resolved.pointer}`;
-          const child = dfs(resolved.target, resolvedFullPointer, depth);
+          const child = dfs(resolved.target, resolvedFullPointer, depth, nextCallDepth);
           refStack.pop();
           mergeChild(child, 0);
 
@@ -503,7 +590,10 @@ export function analyzeSchemaComplexity(
           viaRequired: isRequired,
           viaPositiveMinItems: false,
         });
-        mergeChild(dfs(propVal, joinPointer(pointer, 'properties', key), depth + 1), 1);
+        mergeChild(
+          dfs(propVal, joinPointer(pointer, 'properties', key), depth + 1, nextCallDepth),
+          1,
+        );
         edgeStack.pop();
       }
     }
@@ -516,7 +606,12 @@ export function analyzeSchemaComplexity(
         viaPositiveMinItems: false,
       });
       mergeChild(
-        dfs(node.additionalProperties, joinPointer(pointer, 'additionalProperties'), depth + 1),
+        dfs(
+          node.additionalProperties,
+          joinPointer(pointer, 'additionalProperties'),
+          depth + 1,
+          nextCallDepth,
+        ),
         1,
       );
       edgeStack.pop();
@@ -532,7 +627,7 @@ export function analyzeSchemaComplexity(
         viaRequired: false,
         viaPositiveMinItems: minItems > 0,
       });
-      mergeChild(dfs(node.items, joinPointer(pointer, 'items'), depth + 1), 1);
+      mergeChild(dfs(node.items, joinPointer(pointer, 'items'), depth + 1, nextCallDepth), 1);
       edgeStack.pop();
     } else if (Array.isArray(node.items)) {
       const minItems = typeof node.minItems === 'number' ? node.minItems : 0;
@@ -548,7 +643,7 @@ export function analyzeSchemaComplexity(
           viaRequired: false,
           viaPositiveMinItems: mandatoryTupleSlot,
         });
-        mergeChild(dfs(item, joinPointer(pointer, 'items', index), depth + 1), 1);
+        mergeChild(dfs(item, joinPointer(pointer, 'items', index), depth + 1, nextCallDepth), 1);
         edgeStack.pop();
       });
     }
@@ -567,7 +662,10 @@ export function analyzeSchemaComplexity(
           viaRequired: false,
           viaPositiveMinItems: mandatoryTupleSlot,
         });
-        mergeChild(dfs(item, joinPointer(pointer, 'prefixItems', index), depth + 1), 1);
+        mergeChild(
+          dfs(item, joinPointer(pointer, 'prefixItems', index), depth + 1, nextCallDepth),
+          1,
+        );
         edgeStack.pop();
       });
     }
@@ -578,10 +676,21 @@ export function analyzeSchemaComplexity(
         continue;
       }
       const active = activeKeySet();
+      const escapeBudget: EscapeBudget = {
+        remaining: Math.min(MAX_ESCAPE_STEPS, totalEscapeRemaining),
+        exhausted: false,
+      };
+      const startRemaining = escapeBudget.remaining;
       const hasEscapeBranch = branches.some(
         (sibling) =>
-          isJsonObject(sibling) && isDefinitelyNonRecursiveEscape(sibling, active, root),
+          isJsonObject(sibling) &&
+          isDefinitelyNonRecursiveEscape(sibling, active, root, new Set<string>(), escapeBudget, 0),
       );
+      totalEscapeRemaining -= startRemaining - escapeBudget.remaining;
+      if (escapeBudget.exhausted) {
+        hitMaxVisits = true;
+        truncated = true;
+      }
       branches.forEach((branch, index) => {
         if (!isJsonObject(branch)) {
           return;
@@ -591,7 +700,7 @@ export function analyzeSchemaComplexity(
           viaRequired: false,
           viaPositiveMinItems: false,
         });
-        mergeChild(dfs(branch, joinPointer(pointer, combinator, index), depth), 0);
+        mergeChild(dfs(branch, joinPointer(pointer, combinator, index), depth, nextCallDepth), 0);
         edgeStack.pop();
       });
     }
@@ -606,7 +715,7 @@ export function analyzeSchemaComplexity(
           viaRequired: false,
           viaPositiveMinItems: false,
         });
-        mergeChild(dfs(branch, joinPointer(pointer, 'allOf', index), depth), 0);
+        mergeChild(dfs(branch, joinPointer(pointer, 'allOf', index), depth, nextCallDepth), 0);
         edgeStack.pop();
       });
     }
@@ -619,7 +728,7 @@ export function analyzeSchemaComplexity(
           viaRequired: false,
           viaPositiveMinItems: false,
         });
-        mergeChild(dfs(branch, joinPointer(pointer, conditional), depth), 0);
+        mergeChild(dfs(branch, joinPointer(pointer, conditional), depth, nextCallDepth), 0);
         edgeStack.pop();
       }
     }
@@ -634,7 +743,10 @@ export function analyzeSchemaComplexity(
           viaRequired: false,
           viaPositiveMinItems: false,
         });
-        mergeChild(dfs(depSchema, joinPointer(pointer, 'dependentSchemas', depKey), depth), 0);
+        mergeChild(
+          dfs(depSchema, joinPointer(pointer, 'dependentSchemas', depKey), depth, nextCallDepth),
+          0,
+        );
         edgeStack.pop();
       }
     }

@@ -130,11 +130,35 @@ function init(): void {
     }
   }
 
-  function showBanner(kind: 'clean' | 'error' | 'info', title: string, body: string): void {
+  function renderDetailTemplate(template: string, detail: string): (string | Node)[] {
+    const parts = template.split('{detail}');
+    if (parts.length === 1) return [template];
+    const nodes: (string | Node)[] = [];
+    parts.forEach((part, idx) => {
+      if (part) nodes.push(part);
+      if (idx < parts.length - 1 && detail) {
+        nodes.push(h('span', { class: 'ltr' }, detail));
+      }
+    });
+    return nodes;
+  }
+
+  function showBanner(
+    kind: 'clean' | 'error' | 'info',
+    title: string,
+    body: string | readonly (string | Node)[],
+  ): void {
     bannerEl.hidden = false;
     bannerEl.dataset.state = kind;
     bannerTitleEl.textContent = title;
-    bannerBodyEl.textContent = body;
+    clear(bannerBodyEl);
+    if (typeof body === 'string') {
+      bannerBodyEl.textContent = body;
+    } else {
+      for (const part of body) {
+        bannerBodyEl.appendChild(typeof part === 'string' ? document.createTextNode(part) : part);
+      }
+    }
   }
 
   function hideBanner(): void {
@@ -338,12 +362,18 @@ function init(): void {
       clear(metricsWrap);
       clear(listEl);
 
-      const errMsg =
-        outcome.errorCode === 'invalid-json'
-          ? fmt(t.errors['invalid-json'], { detail: outcome.parseMessage ?? '' })
-          : t.errors[outcome.errorCode];
-      showBanner('error', t.diagnosticsTitle, errMsg);
-      if (speak) announce(fmt(t.announceError, { message: errMsg }));
+      if (outcome.errorCode === 'invalid-json') {
+        const detail = outcome.parseMessage ?? '';
+        showBanner('error', t.diagnosticsTitle, renderDetailTemplate(t.errors['invalid-json'], detail));
+        if (speak) {
+          const isolated = detail ? `\u2068${detail}\u2069` : '';
+          announce(fmt(t.announceError, { message: fmt(t.errors['invalid-json'], { detail: isolated }) }));
+        }
+      } else {
+        const errMsg = t.errors[outcome.errorCode];
+        showBanner('error', t.diagnosticsTitle, errMsg);
+        if (speak) announce(fmt(t.announceError, { message: errMsg }));
+      }
       return;
     }
 

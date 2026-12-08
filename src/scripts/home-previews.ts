@@ -5,8 +5,8 @@
 import { tokenize } from '../lib/engines/tokenizer.ts';
 import { MLP, makeDataset, trainStep } from '../lib/engines/autograd.ts';
 import { buildTree, diffTrees, type MerkleTree } from '../lib/engines/merkle.ts';
-import { scanSchemaText } from '../lib/engines/schema-validator.ts';
-import { TRAIN_PREVIEW, scatterXY, sparkPath } from '../lib/home-preview.ts';
+import { scanSchemaText, type ScanErrorCode } from '../lib/engines/schema-validator.ts';
+import { SCHEMA_PREVIEW_SURFACE_LABELS, TRAIN_PREVIEW, scatterXY, sparkPath } from '../lib/home-preview.ts';
 import { $, $$, clear, debounce, fmt, h, numberFormat, readJson } from './dom.ts';
 
 interface HomeData {
@@ -22,7 +22,7 @@ interface HomeData {
   schemaInvalid: string;
   schemaSummary: string;
   schemaOk: string;
-  providers: { openai: string; anthropic: string; gemini: string };
+  schemaErrors: Record<ScanErrorCode, string>;
 }
 
 const data = readJson<HomeData>('home-data');
@@ -120,7 +120,10 @@ function initSchemaPreview(): void {
       root.dataset.state = 'reject';
       input.setAttribute('aria-invalid', 'true');
       input.setAttribute('aria-describedby', 'pv-schema-status');
-      status.textContent = data.schemaInvalid;
+      status.textContent =
+        outcome.errorCode === 'invalid-json'
+          ? data.schemaInvalid
+          : data.schemaErrors[outcome.errorCode];
       return;
     }
     input.removeAttribute('aria-invalid');
@@ -139,7 +142,7 @@ function initSchemaPreview(): void {
         h(
           'li',
           { class: 'pv-schema-row', 'data-pv-surface': row.apiSurface },
-          h('span', { class: 'pv-schema-provider ltr' }, data.providers[row.provider]),
+          h('span', { class: 'pv-schema-provider ltr' }, SCHEMA_PREVIEW_SURFACE_LABELS[row.apiSurface]),
           pills,
         ),
       );

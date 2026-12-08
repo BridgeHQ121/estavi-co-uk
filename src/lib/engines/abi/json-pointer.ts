@@ -50,7 +50,7 @@ export function resolveLocalRef(root: JsonObject, ref: string): ResolvedRef | nu
     resolvedTokens.push(decoded);
 
     if (isJsonObject(current)) {
-      if (!(decoded in current)) {
+      if (!Object.hasOwn(current, decoded)) {
         return null;
       }
       const next: JsonValue | undefined = current[decoded];

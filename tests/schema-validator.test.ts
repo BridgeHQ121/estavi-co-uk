@@ -6,15 +6,20 @@ import { pathToFileURL } from 'node:url';
 import {
   ALL_API_SURFACES,
   DEFAULT_TARGET_SURFACES,
+  MAX_ESCAPE_STEPS,
+  MAX_INPUT_BYTES,
   MAX_INPUT_CHARS,
+  MAX_WALK_DEPTH,
   SCHEMA_PRESET_IDS,
   SCHEMA_PRESET_OBJECTS,
   SCHEMA_PRESETS,
   analyzeSchemaComplexity,
   evaluateArtifact,
   parseArtifactObject,
+  resolveLocalRef,
   scanParsedObject,
   scanSchemaText,
+  walkSchemaNodes,
   type ApiSurface,
   type Diagnostic,
   type JsonObject,
@@ -481,4 +486,182 @@ test('CLI-vs-Browser Parity: identical rule IDs, classifications, modelFamily, a
 
   // Also verify complexity metrics helper directly on depth-11 stress fixture
   assert.equal(analyzeSchemaComplexity(SCHEMA_PRESET_OBJECTS.stress).maxDepth, 11);
+});
+
+test('DoS guards: deeply nested JSON (2,000+ levels of items, allOf, $defs and extreme 10,000 depth) never throws', () => {
+  // 1. 2,200 levels of {"items": {"items": ...}} via JSON text and parsed object
+  let deepItemsJson = '{"type":"string"}';
+  for (let i = 0; i < 2_200; i += 1) {
+    deepItemsJson = `{"type":"array","items":${deepItemsJson}}`;
+  }
+  const itemsTextOutcome = scanSchemaText(deepItemsJson, { targets: ALL_API_SURFACES });
+  assert.equal(itemsTextOutcome.ok, true, '2,200-level items JSON text scans without throwing');
+  if (itemsTextOutcome.ok) {
+    assert.equal(itemsTextOutcome.artifactReport.schemas[0].metrics.truncated, true);
+    assert.ok(itemsTextOutcome.artifactReport.schemas[0].metrics.maxDepth <= 64);
+  }
+
+  // Verify walkSchemaNodes respects MAX_WALK_DEPTH cap explicitly
+  const parsedItems = JSON.parse(deepItemsJson) as JsonObject;
+  let walkedCount = 0;
+  walkSchemaNodes(parsedItems, '', () => {
+    walkedCount += 1;
+  });
+  assert.equal(walkedCount, MAX_WALK_DEPTH);
+
+  // 2. 2,200 levels of combinators (allOf does not increment logical depth) and $defs (resets logical depth to 0)
+  let deepAllOf: JsonObject = { type: 'string' };
+  let deepDefs: JsonObject = { type: 'string' };
+  for (let i = 0; i < 2_200; i += 1) {
+    deepAllOf = { allOf: [deepAllOf] };
+    deepDefs = { $defs: { n: deepDefs } };
+  }
+  const allOfOutcome = scanParsedObject(deepAllOf, { targets: ALL_API_SURFACES });
+  assert.equal(allOfOutcome.ok, true, '2,200-level allOf chain completes cleanly without stack overflow');
+  if (allOfOutcome.ok) {
+    assert.equal(allOfOutcome.artifactReport.schemas[0].metrics.truncated, true);
+  }
+  const defsOutcome = scanParsedObject(deepDefs, { targets: ALL_API_SURFACES });
+  assert.equal(defsOutcome.ok, true, '2,200-level nested $defs completes cleanly without stack overflow');
+
+  // 3. Extreme depth (10,000 levels of items) built iteratively
+  let extremeItems: JsonObject = { type: 'string' };
+  for (let i = 0; i < 10_000; i += 1) {
+    extremeItems = { type: 'array', items: extremeItems };
+  }
+  const extremeOutcome = scanParsedObject(extremeItems, { targets: ALL_API_SURFACES });
+  assert.equal(extremeOutcome.ok, true, '10,000-level schema never throws RangeError');
+  if (extremeOutcome.ok) {
+    assert.equal(extremeOutcome.artifactReport.schemas[0].metrics.truncated, true);
+  }
+});
+
+test('DoS guards: diamond $ref graphs finish fast without hanging (MAX_ESCAPE_STEPS budget)', () => {
+  assert.equal(MAX_ESCAPE_STEPS, 4096);
+
+  // Variant A: 30-level required-property diamond referenced inside recursive anyOf (2^30 paths without step budget)
+  const defsA: JsonObject = {};
+  for (let i = 0; i < 30; i += 1) {
+    defsA[`D${i}`] = {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        left: { $ref: `#/$defs/D${i + 1}` },
+        right: { $ref: `#/$defs/D${i + 1}` },
+      },
+      required: ['left', 'right'],
+    };
+  }
+  defsA.D30 = { $ref: '#/$defs/Loop' };
+  defsA.Loop = {
+    anyOf: [{ $ref: '#/$defs/D0' }, { $ref: '#/$defs/Loop' }],
+  };
+  const diamondA: JsonObject = { $ref: '#/$defs/Loop', $defs: defsA };
+
+  // Variant B: 28-level anyOf-branching diamond looping back to root
+  const defsB: JsonObject = {};
+  for (let i = 0; i < 28; i += 1) {
+    defsB[`N${i}`] = {
+      anyOf: [{ $ref: `#/$defs/N${i + 1}` }, { $ref: `#/$defs/N${i + 1}` }],
+    };
+  }
+  defsB.N28 = { $ref: '#/$defs/N0' };
+  const diamondB: JsonObject = { $ref: '#/$defs/N0', $defs: defsB };
+
+  const start = performance.now();
+  const resA = scanParsedObject(diamondA, { targets: ALL_API_SURFACES });
+  const resB = scanParsedObject(diamondB, { targets: ALL_API_SURFACES });
+  const elapsedMs = performance.now() - start;
+
+  assert.equal(resA.ok, true);
+  assert.equal(resB.ok, true);
+  if (resA.ok) assert.equal(resA.artifactReport.schemas[0].metrics.truncated, true);
+  if (resB.ok) assert.equal(resB.artifactReport.schemas[0].metrics.truncated, true);
+  assert.ok(elapsedMs < 1000, `diamond $ref graphs must finish quickly, took ${elapsedMs.toFixed(1)}ms`);
+});
+
+test('Security: resolveLocalRef uses Object.hasOwn and never traverses Object.prototype', () => {
+  const empty: JsonObject = {};
+  assert.equal(resolveLocalRef(empty, '#/__proto__'), null);
+  assert.equal(resolveLocalRef(empty, '#/constructor'), null);
+  assert.equal(resolveLocalRef(empty, '#/toString'), null);
+  assert.equal(resolveLocalRef(empty, '#/hasOwnProperty'), null);
+
+  // Genuine own "__proto__" key from JSON.parse still resolves normally
+  const withOwnProto = JSON.parse('{"__proto__":{"type":"string"}}') as JsonObject;
+  const resolved = resolveLocalRef(withOwnProto, '#/__proto__');
+  assert.ok(resolved !== null);
+  assert.equal(resolved.pointer, '/__proto__');
+
+  // Schema referencing #/__proto__ and listing "__proto__" in required scans cleanly
+  const protoSchema: JsonObject = {
+    type: 'object',
+    additionalProperties: false,
+    properties: {
+      a: { anyOf: [{ $ref: '#/__proto__' }, { type: 'null' }] },
+    },
+    required: ['a', '__proto__'],
+  };
+  const outcome = scanParsedObject(protoSchema, { targets: ALL_API_SURFACES });
+  assert.equal(outcome.ok, true);
+});
+
+test('UTF-8 byte cap: enforces exact 262,144-byte limit (including multibyte UTF-8) and scanParsedObject catches errors', () => {
+  assert.equal(MAX_INPUT_BYTES, 262_144);
+  assert.equal(MAX_INPUT_CHARS, MAX_INPUT_BYTES);
+
+  // Exact 262,144 ASCII bytes succeeds
+  const baseSchema = '{"type":"object","additionalProperties":false,"properties":{"id":{"type":"string"}},"required":["id"]}';
+  const exactAscii = baseSchema + ' '.repeat(MAX_INPUT_BYTES - baseSchema.length);
+  assert.equal(new TextEncoder().encode(exactAscii).length, MAX_INPUT_BYTES);
+  assert.equal(scanSchemaText(exactAscii).ok, true);
+
+  // 262,145 ASCII bytes -> too-large
+  assert.deepEqual(scanSchemaText(`${exactAscii} `), { ok: false, errorCode: 'too-large' });
+
+  // Multibyte Persian (2 UTF-8 bytes per UTF-16 code unit): 140,000 chars = 280,000+ UTF-8 bytes (> 256 KB),
+  // even though raw.length (~140,050) is well under 262,144 code units.
+  const persianOver = JSON.stringify({
+    type: 'object',
+    description: 'آ'.repeat(140_000),
+    properties: { id: { type: 'string' } },
+  });
+  assert.ok(persianOver.length < MAX_INPUT_BYTES, 'UTF-16 length is below 262,144');
+  assert.ok(new TextEncoder().encode(persianOver).length > MAX_INPUT_BYTES, 'UTF-8 byte length exceeds 262,144');
+  assert.deepEqual(scanSchemaText(persianOver), { ok: false, errorCode: 'too-large' });
+
+  // Multibyte CJK (3 UTF-8 bytes per UTF-16 code unit): 90,000 chars = 270,000+ UTF-8 bytes (> 256 KB)
+  const cjkOver = JSON.stringify({
+    type: 'object',
+    description: '中'.repeat(90_000),
+    properties: { id: { type: 'string' } },
+  });
+  assert.ok(cjkOver.length < MAX_INPUT_BYTES);
+  assert.ok(new TextEncoder().encode(cjkOver).length > MAX_INPUT_BYTES);
+  assert.deepEqual(scanSchemaText(cjkOver), { ok: false, errorCode: 'too-large' });
+
+  // Multibyte under 262,144 UTF-8 bytes succeeds
+  const persianOk = JSON.stringify({
+    type: 'object',
+    additionalProperties: false,
+    description: 'آ'.repeat(50_000),
+    properties: { id: { type: 'string' } },
+    required: ['id'],
+  });
+  assert.ok(new TextEncoder().encode(persianOk).length < MAX_INPUT_BYTES);
+  assert.equal(scanSchemaText(persianOk).ok, true);
+
+  // Defensive try/catch in scanParsedObject converts unexpected exceptions to a clean error outcome
+  const hostile = {
+    type: 'object',
+    get properties() {
+      throw new Error('synthetic getter failure');
+    },
+  };
+  const hostileOutcome = scanParsedObject(hostile);
+  assert.equal(hostileOutcome.ok, false);
+  if (!hostileOutcome.ok) {
+    assert.equal(hostileOutcome.errorCode, 'unrecognized-artifact');
+    assert.equal(hostileOutcome.parseMessage, 'synthetic getter failure');
+  }
 });

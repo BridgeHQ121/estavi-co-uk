@@ -12,7 +12,6 @@ import { serializeJsonLd } from '../../lib/xml.ts';
 import {
   ALL_API_SURFACES,
   DEFAULT_TARGET_SURFACES,
-  MAX_INPUT_CHARS,
   REPOSITORY_URL,
   SCHEMA_PRESETS,
   SCHEMA_PRESET_IDS,
@@ -60,7 +59,7 @@ const data = {
 
 <div class="sv-root" data-sv>
   <script type="application/json" id="sv-data" set:html={serializeJsonLd(data)}></script>
-  <div class="live-region" aria-live="polite" aria-atomic="true" data-sv-live></div>
+  <div class="live-region" aria-live="polite" aria-atomic="true" data-sv-live data-clarity-mask="true"></div>
 
   <div class="sv-grid-top">
     <Plate id="sv-input-plate" title={sv.inputTitle} fig="06.1" figLabel={figLabel}>
@@ -128,7 +127,6 @@ const data = {
           class="sv-editor ltr"
           dir="ltr"
           rows="16"
-          maxlength={MAX_INPUT_CHARS}
           spellcheck="false"
           autocomplete="off"
           autocapitalize="off"
@@ -193,7 +191,7 @@ const data = {
       </div>
 
       <h3 class="label sv-subhead">{sv.metricsTitle}</h3>
-      <div class="sv-metrics-wrap" data-sv-metrics>
+      <div class="sv-metrics-wrap" data-sv-metrics data-clarity-mask="true">
         {
           initialSchemas.map((entry) => {
             const m = entry.metrics;
@@ -278,12 +276,12 @@ const data = {
       </div>
     </div>
 
-    <div class="sv-banner" data-sv-banner hidden>
+    <div class="sv-banner" data-sv-banner data-clarity-mask="true" hidden>
       <p class="sv-banner-title" data-sv-banner-title></p>
       <p class="sv-banner-body" id="sv-banner-body" data-sv-banner-body></p>
     </div>
 
-    <ol class="sv-diag-list" data-sv-list aria-label={sv.diagnosticsTitle}></ol>
+    <ol class="sv-diag-list" data-sv-list data-clarity-mask="true" aria-label={sv.diagnosticsTitle}></ol>
   </Plate>
 </div>
 

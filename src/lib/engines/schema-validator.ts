@@ -35,7 +35,11 @@ export { OPENAI_RULES } from './abi/rules/openai.ts';
 export { ANTHROPIC_RULES } from './abi/rules/anthropic.ts';
 export { GEMINI_RULES } from './abi/rules/gemini.ts';
 
-export const MAX_INPUT_CHARS = 262_144;
+export const MAX_INPUT_BYTES = 262_144;
+/** Backwards-compatible alias for the 256 KB UTF-8 input cap. */
+export const MAX_INPUT_CHARS = MAX_INPUT_BYTES;
+
+const UTF8_ENCODER = new TextEncoder();
 
 export interface BrowserScanOptions {
   readonly targets?: readonly ApiSurface[];
@@ -70,6 +74,8 @@ export function scanArtifacts(
   artifacts: readonly ParsedArtifact[],
   options: { readonly targets?: readonly ApiSurface[]; readonly assumeStrict?: boolean } = {},
 ): ScanReport {
+  // Intentional: an explicit empty `targets: []` evaluates 0 surfaces and returns 0 diagnostics
+  // so users can toggle target API surfaces off cleanly in the browser UI.
   const targets =
     options.targets !== undefined
       ? Array.from(new Set(options.targets))
@@ -147,27 +153,37 @@ export function scanParsedObject(
   parsed: unknown,
   options: BrowserScanOptions = {},
 ): BrowserScanOutcome {
-  const artifact = parseArtifactObject(parsed, options.virtualName ?? 'input.json');
-  if (!artifact) {
-    return { ok: false, errorCode: 'unrecognized-artifact' };
+  try {
+    const artifact = parseArtifactObject(parsed, options.virtualName ?? 'input.json');
+    if (!artifact) {
+      return { ok: false, errorCode: 'unrecognized-artifact' };
+    }
+    const report = scanArtifacts([artifact], {
+      targets: options.targets,
+      assumeStrict: options.assumeStrict,
+    });
+    return {
+      ok: true,
+      artifact,
+      report,
+      artifactReport: report.artifacts[0],
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      errorCode: 'unrecognized-artifact',
+      parseMessage: err instanceof Error ? err.message : String(err),
+    };
   }
-  const report = scanArtifacts([artifact], {
-    targets: options.targets,
-    assumeStrict: options.assumeStrict,
-  });
-  return {
-    ok: true,
-    artifact,
-    report,
-    artifactReport: report.artifacts[0],
-  };
 }
 
 export function scanSchemaText(
   rawText: string,
   options: BrowserScanOptions = {},
 ): BrowserScanOutcome {
-  if (rawText.length > MAX_INPUT_CHARS) {
+  // UTF-8 byte length is always >= UTF-16 code-unit length, so oversized pastes reject in O(1)
+  // before allocating a Uint8Array via TextEncoder.
+  if (rawText.length > MAX_INPUT_BYTES || UTF8_ENCODER.encode(rawText).length > MAX_INPUT_BYTES) {
     return { ok: false, errorCode: 'too-large' };
   }
   const trimmed = rawText.trim();

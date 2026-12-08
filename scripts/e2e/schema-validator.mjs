@@ -31,8 +31,16 @@ export async function run(page, { lang, origin }) {
   await page.goto(url, { waitUntil: 'load' });
   await page.waitForSelector('[data-sv][data-sv-ready="true"]', T);
 
-  // Editor stays LTR even on RTL pages (fa/ar)
+  // Editor stays LTR even on RTL pages (fa/ar), has no maxlength truncation, and Clarity masks all user-derived outputs
   assert.equal(await page.getAttribute('#sv-editor', 'dir'), 'ltr', 'JSON editor stays LTR');
+  assert.equal(await page.getAttribute('#sv-editor', 'maxlength'), null, 'JSON editor has no maxlength truncation');
+  for (const sel of ['#sv-editor', '[data-sv-metrics]', '[data-sv-banner]', '[data-sv-list]']) {
+    assert.equal(
+      await page.getAttribute(sel, 'data-clarity-mask'),
+      'true',
+      `${sel} must have data-clarity-mask="true"`,
+    );
+  }
   assert.equal(await page.getAttribute('[data-sv-preset="ecommerce"]', 'aria-pressed'), 'true');
 
   // Default ecommerce preset produces OpenAI REJECT + cross-provider SILENT_STRIP diagnostics
@@ -137,7 +145,7 @@ export async function run(page, { lang, origin }) {
   await page.click('[data-sv-filter-class="all"]');
   checks.push('classification filter works');
 
-  // Malformed JSON shows error banner, sets aria-invalid + aria-describedby, and disables report export/copy
+  // Malformed JSON shows error banner with LTR-isolated detail span, sets aria-invalid + aria-describedby, and disables report export/copy
   await page.fill('#sv-editor', '{ broken json');
   await page.waitForFunction(
     () => document.querySelector('[data-sv-banner]')?.getAttribute('data-state') === 'error',
@@ -146,11 +154,35 @@ export async function run(page, { lang, origin }) {
   );
   assert.equal(await page.getAttribute('#sv-editor', 'aria-invalid'), 'true');
   assert.equal(await page.getAttribute('#sv-editor', 'aria-describedby'), 'sv-banner-body');
+  assert.ok(
+    (await page.locator('[data-sv-banner-body] .ltr').count()) >= 1,
+    'JSON parse detail is isolated in a .ltr span for RTL readability',
+  );
+  const invalidBannerText = (await page.textContent('[data-sv-banner-body]'))?.trim() ?? '';
   assert.equal(await page.isDisabled('[data-sv-copy-report]'), true, 'copy disabled on invalid JSON');
   assert.equal(await page.isDisabled('[data-sv-download-report]'), true, 'export disabled on invalid JSON');
   await page.click('[data-sv-format]');
   assert.equal(await page.inputValue('#sv-editor'), '{ broken json', 'format keeps invalid text intact');
-  checks.push('malformed JSON sets aria-invalid, disables copy/export, and format is safe');
+  checks.push('malformed JSON sets aria-invalid, isolates detail in .ltr, disables copy/export, and format is safe');
+
+  // Oversized multibyte UTF-8 input (> 256 KB bytes, < 262,144 UTF-16 code units) triggers localized too-large banner
+  const oversizedUtf8 = `{"type":"object","description":"${'آ'.repeat(135_000)}"}`;
+  await page.fill('#sv-editor', oversizedUtf8);
+  await page.waitForFunction(
+    (prev) => {
+      const el = document.querySelector('[data-sv-banner]');
+      const body = document.querySelector('[data-sv-banner-body]')?.textContent?.trim() ?? '';
+      return el?.getAttribute('data-state') === 'error' && body.length > 0 && body !== prev;
+    },
+    invalidBannerText,
+    T,
+  );
+  assert.equal(
+    await page.locator('[data-sv-banner-body] .ltr').count(),
+    0,
+    'too-large banner renders localized byte-cap message rather than invalid-json parse detail',
+  );
+  checks.push('oversized UTF-8 paste triggers localized too-large banner (not silent truncation)');
 
   // Minified valid clean JSON -> Format JSON pretty-prints, enables copy/export, shows clean banner
   await page.fill(
