@@ -6,6 +6,7 @@
  */
 import type { Dict } from '../lib/i18n/index.ts';
 import {
+  exceedsInputByteLimit,
   scanSchemaText,
   type ApiSurface,
   type Classification,
@@ -355,9 +356,9 @@ function init(): void {
       editor.setAttribute('aria-invalid', 'true');
       editor.setAttribute('aria-describedby', 'sv-banner-body');
       kindBadge.textContent = '—';
-      countEls.REJECT.textContent = '0';
-      countEls.SILENT_STRIP.textContent = '0';
-      countEls.UNKNOWN.textContent = '0';
+      countEls.REJECT.textContent = num(0);
+      countEls.SILENT_STRIP.textContent = num(0);
+      countEls.UNKNOWN.textContent = num(0);
       clear(surfaceRowsEl);
       clear(metricsWrap);
       clear(listEl);
@@ -442,6 +443,10 @@ function init(): void {
   assumeStrictBox.addEventListener('change', () => runScan(true));
 
   formatBtn.addEventListener('click', () => {
+    if (exceedsInputByteLimit(editor.value)) {
+      runScan(true);
+      return;
+    }
     try {
       const parsed = JSON.parse(editor.value);
       editor.value = JSON.stringify(parsed, null, 2);

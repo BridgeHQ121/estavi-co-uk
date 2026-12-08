@@ -10,11 +10,13 @@ import {
   MAX_INPUT_BYTES,
   MAX_INPUT_CHARS,
   MAX_WALK_DEPTH,
+  MAX_WALK_NODES,
   SCHEMA_PRESET_IDS,
   SCHEMA_PRESET_OBJECTS,
   SCHEMA_PRESETS,
   analyzeSchemaComplexity,
   evaluateArtifact,
+  formatJsonPreview,
   parseArtifactObject,
   resolveLocalRef,
   scanParsedObject,
@@ -501,28 +503,46 @@ test('DoS guards: deeply nested JSON (2,000+ levels of items, allOf, $defs and e
     assert.ok(itemsTextOutcome.artifactReport.schemas[0].metrics.maxDepth <= 64);
   }
 
-  // Verify walkSchemaNodes respects MAX_WALK_DEPTH cap explicitly
+  // Verify walkSchemaNodes respects MAX_WALK_DEPTH cap explicitly and reports truncation
   const parsedItems = JSON.parse(deepItemsJson) as JsonObject;
   let walkedCount = 0;
-  walkSchemaNodes(parsedItems, '', () => {
+  const walkedTruncated = walkSchemaNodes(parsedItems, '', () => {
     walkedCount += 1;
   });
   assert.equal(walkedCount, MAX_WALK_DEPTH);
+  assert.equal(walkedTruncated, true);
 
-  // 2. 2,200 levels of combinators (allOf does not increment logical depth) and $defs (resets logical depth to 0)
+  // 2. 2,200 levels of combinators (allOf does not increment logical depth), $defs (resets logical depth to 0),
+  //    not, contains, and patternProperties (traversed by walkSchemaNodes but not dfs) all mark truncated: true
   let deepAllOf: JsonObject = { type: 'string' };
   let deepDefs: JsonObject = { type: 'string' };
-  for (let i = 0; i < 2_200; i += 1) {
+  let deepNot: JsonObject = { type: 'string' };
+  let deepContains: JsonObject = { type: 'string' };
+  let deepPatternProps: JsonObject = { type: 'string' };
+  for (let i = 0; i < 600; i += 1) {
     deepAllOf = { allOf: [deepAllOf] };
     deepDefs = { $defs: { n: deepDefs } };
+    deepNot = { type: 'object', not: deepNot };
+    deepContains = { type: 'array', contains: deepContains };
+    deepPatternProps = { patternProperties: { a: deepPatternProps } };
   }
-  const allOfOutcome = scanParsedObject(deepAllOf, { targets: ALL_API_SURFACES });
-  assert.equal(allOfOutcome.ok, true, '2,200-level allOf chain completes cleanly without stack overflow');
-  if (allOfOutcome.ok) {
-    assert.equal(allOfOutcome.artifactReport.schemas[0].metrics.truncated, true);
+  for (const [label, schema] of [
+    ['allOf', deepAllOf],
+    ['$defs', deepDefs],
+    ['not', deepNot],
+    ['contains', deepContains],
+    ['patternProperties', deepPatternProps],
+  ] as const) {
+    const out = scanParsedObject(schema, { targets: ALL_API_SURFACES });
+    assert.equal(out.ok, true, `600-level ${label} completes cleanly without stack overflow`);
+    if (out.ok) {
+      assert.equal(
+        out.artifactReport.schemas[0].metrics.truncated,
+        true,
+        `600-level ${label} must propagate walkSchemaNodes truncation to metrics.truncated`,
+      );
+    }
   }
-  const defsOutcome = scanParsedObject(deepDefs, { targets: ALL_API_SURFACES });
-  assert.equal(defsOutcome.ok, true, '2,200-level nested $defs completes cleanly without stack overflow');
 
   // 3. Extreme depth (10,000 levels of items) built iteratively
   let extremeItems: JsonObject = { type: 'string' };
@@ -534,6 +554,44 @@ test('DoS guards: deeply nested JSON (2,000+ levels of items, allOf, $defs and e
   if (extremeOutcome.ok) {
     assert.equal(extremeOutcome.artifactReport.schemas[0].metrics.truncated, true);
   }
+
+  // 4. Programmatic shared-reference JS object DAG finishes fast under MAX_WALK_NODES cap
+  let dag: JsonObject = { type: 'string' };
+  for (let i = 0; i < 25; i += 1) {
+    dag = { allOf: [dag, dag] };
+  }
+  const dagStart = performance.now();
+  const dagOutcome = scanParsedObject(dag, { targets: ALL_API_SURFACES });
+  const dagElapsed = performance.now() - dagStart;
+  assert.equal(dagOutcome.ok, true, '25-level JS object DAG completes cleanly without OOM or hang');
+  assert.equal(MAX_WALK_NODES, 50_000);
+  if (dagOutcome.ok) {
+    assert.equal(dagOutcome.artifactReport.schemas[0].metrics.truncated, true);
+  }
+  assert.ok(dagElapsed < 1000, `JS object DAG must finish quickly, took ${dagElapsed.toFixed(1)}ms`);
+
+  // 5. Nested additionalProperties / contains / default cannot amplify memory via unbounded JSON.stringify
+  let nestedAp: JsonObject = { type: 'object', additionalProperties: false };
+  for (let i = 0; i < 2_000; i += 1) {
+    nestedAp = { type: 'object', additionalProperties: nestedAp };
+  }
+  const nestedApStr = JSON.stringify(nestedAp);
+  assert.ok(nestedApStr.length < MAX_INPUT_BYTES);
+  const apOutcome = scanSchemaText(nestedApStr, { targets: ALL_API_SURFACES });
+  assert.equal(apOutcome.ok, true);
+  if (apOutcome.ok) {
+    const totalDetailChars = apOutcome.artifactReport.diagnostics.reduce(
+      (sum, d) => sum + (d.detail?.length ?? 0),
+      0,
+    );
+    assert.ok(
+      totalDetailChars < 1_000_000,
+      `nested additionalProperties detail strings must stay bounded (< 1 MB), got ${totalDetailChars}`,
+    );
+  }
+  assert.equal(formatJsonPreview({ a: 1, b: 'ok' }), '{"a":1,"b":"ok"}');
+  assert.equal(formatJsonPreview(false), 'false');
+  assert.ok(formatJsonPreview('x'.repeat(10_000), 64).length <= 66);
 });
 
 test('DoS guards: diamond $ref graphs finish fast without hanging (MAX_ESCAPE_STEPS budget)', () => {
@@ -578,6 +636,47 @@ test('DoS guards: diamond $ref graphs finish fast without hanging (MAX_ESCAPE_ST
   if (resA.ok) assert.equal(resA.artifactReport.schemas[0].metrics.truncated, true);
   if (resB.ok) assert.equal(resB.artifactReport.schemas[0].metrics.truncated, true);
   assert.ok(elapsedMs < 1000, `diamond $ref graphs must finish quickly, took ${elapsedMs.toFixed(1)}ms`);
+
+  // Variant C: order-independence — a diamond earlier sibling exhausting MAX_ESCAPE_STEPS must NOT starve
+  // a valid later escape branch (neither immediate { type: "null" } nor indirect $ref to SafeLeaf).
+  const defsCBase: JsonObject = {};
+  for (let i = 0; i < 20; i += 1) {
+    defsCBase[`M${i}`] = {
+      anyOf: [{ $ref: `#/$defs/M${i + 1}` }, { $ref: `#/$defs/M${i + 1}` }],
+    };
+  }
+  defsCBase.M20 = { $ref: '#/$defs/Loop' };
+  defsCBase.SafeLeaf = { type: 'string' };
+
+  const diamondNullSecond: JsonObject = {
+    $ref: '#/$defs/Loop',
+    $defs: { ...defsCBase, Loop: { anyOf: [{ $ref: '#/$defs/M0' }, { type: 'null' }] } },
+  };
+  const diamondRefLeafSecond: JsonObject = {
+    $ref: '#/$defs/Loop',
+    $defs: { ...defsCBase, Loop: { anyOf: [{ $ref: '#/$defs/M0' }, { $ref: '#/$defs/SafeLeaf' }] } },
+  };
+
+  const resNullSecond = scanParsedObject(diamondNullSecond, { targets: ALL_API_SURFACES });
+  const resRefLeafSecond = scanParsedObject(diamondRefLeafSecond, { targets: ALL_API_SURFACES });
+  assert.equal(resNullSecond.ok, true);
+  assert.equal(resRefLeafSecond.ok, true);
+  if (resNullSecond.ok) {
+    assert.ok(resNullSecond.artifactReport.schemas[0].metrics.cycles.length > 0);
+    assert.equal(
+      resNullSecond.artifactReport.schemas[0].metrics.cycles[0].bounded,
+      true,
+      'later { type: "null" } sibling still bounds cycle even after diamond sibling',
+    );
+  }
+  if (resRefLeafSecond.ok) {
+    assert.ok(resRefLeafSecond.artifactReport.schemas[0].metrics.cycles.length > 0);
+    assert.equal(
+      resRefLeafSecond.artifactReport.schemas[0].metrics.cycles[0].bounded,
+      true,
+      'later non-recursive $ref sibling gets its own step budget and bounds cycle',
+    );
+  }
 });
 
 test('Security: resolveLocalRef uses Object.hasOwn and never traverses Object.prototype', () => {

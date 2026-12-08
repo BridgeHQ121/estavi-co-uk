@@ -61,6 +61,12 @@ async function checkMatrixPage(label, route, { width, height, scheme, lang, dir,
     }
 
     if (screenshot) {
+      // Pre-consent UK PECR dock has been verified above; dismiss it before capturing visual evidence
+      // so narrow viewports (e.g. 320x568, 852x393) show the unobstructed page body.
+      const decline = page.locator('[data-consent-decline]');
+      if (await decline.isVisible()) await decline.click();
+      const postDockOverflow = await overflowOf(page);
+      assert.equal(postDockOverflow, null, `${label} (post-dock): horizontal overflow ${JSON.stringify(postDockOverflow)}`);
       await page.screenshot({ path: path.join(SHOT_DIR, screenshot), fullPage: false });
     }
     passed += 1;
@@ -183,6 +189,7 @@ try {
     { name: '852x393-land', width: 852, height: 393 },
     { name: '768x1024-ipad', width: 768, height: 1024 },
     { name: '1024x1366-ipadpro', width: 1024, height: 1366 },
+    { name: '1180x820-ipad-land', width: 1180, height: 820 },
     { name: '1920x1080-desktop', width: 1920, height: 1080 },
   ];
   const STANDARD_ROUTES = [

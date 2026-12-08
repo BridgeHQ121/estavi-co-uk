@@ -1,4 +1,4 @@
-import { joinPointer } from '../json-pointer.ts';
+import { formatJsonPreview, joinPointer } from '../json-pointer.ts';
 import { walkSchemaNodes } from '../complexity.ts';
 import type {
   ComplexityMetrics,
@@ -420,7 +420,7 @@ export function evaluateGemini(
               isModern ? 'GEMINI-INT-002' : 'GEMINI-LEG-003',
               artifact.filePath,
               joinPointer(pointer, kw),
-              `Keyword "${kw}": ${JSON.stringify(node[kw])} (silently stripped without HTTP 400)`,
+              `Keyword "${kw}": ${formatJsonPreview(node[kw])} (silently stripped without HTTP 400)`,
             ),
           );
         }

@@ -1,4 +1,4 @@
-import { isJsonObject, isStringArray, joinPointer } from '../json-pointer.ts';
+import { formatJsonPreview, isJsonObject, isStringArray, joinPointer } from '../json-pointer.ts';
 import { isObjectSchemaNode, walkSchemaNodes } from '../complexity.ts';
 import type {
   Classification,
@@ -248,7 +248,7 @@ export function evaluateAnthropic(
           const observed =
             !('additionalProperties' in node)
               ? 'omitted'
-              : JSON.stringify(node.additionalProperties);
+              : formatJsonPreview(node.additionalProperties);
           diagnostics.push(
             makeDiagnostic(
               `${prefix}-001`,
@@ -297,7 +297,7 @@ export function evaluateAnthropic(
               `${prefix}-004`,
               artifact.filePath,
               joinPointer(pointer, kw),
-              `Keyword "${kw}": ${JSON.stringify(node[kw])}`,
+              `Keyword "${kw}": ${formatJsonPreview(node[kw])}`,
             ),
           );
         }

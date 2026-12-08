@@ -231,10 +231,12 @@
   display: grid;
   gap: var(--space-3);
   margin-block-end: var(--space-5);
+  min-inline-size: 0;
 }
 .sv-schema-metric-block {
   display: grid;
   gap: var(--space-2);
+  min-inline-size: 0;
 }
 .sv-schema-metric-title {
   margin: 0;
@@ -245,6 +247,12 @@
   flex-wrap: wrap;
   gap: var(--space-2);
   align-items: baseline;
+  min-inline-size: 0;
+}
+.sv-schema-metric-title code {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  max-inline-size: 100%;
 }
 .sv-metrics {
   display: grid;
@@ -309,6 +317,8 @@
   font-weight: 600;
 }
 .sv-cli-link {
+  display: inline-block;
+  padding-block: 0.35rem;
   font-size: var(--step--1);
   font-weight: 600;
   justify-self: start;
@@ -376,6 +386,7 @@
   margin: 0;
   font-size: var(--step--1);
   color: var(--ink-2);
+  overflow-wrap: anywhere;
 }
 
 .sv-diag-list {

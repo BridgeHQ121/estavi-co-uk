@@ -2,8 +2,10 @@ import { isJsonObject, isStringArray, joinPointer, resolveLocalRef } from './jso
 import type { ComplexityMetrics, JsonObject, RefCycle } from './types.ts';
 
 export const MAX_WALK_DEPTH = 512;
+export const MAX_WALK_NODES = 50_000;
 export const MAX_ESCAPE_STEPS = 4096;
 const MAX_TOTAL_ESCAPE_STEPS = 32_768;
+const PRIMITIVE_TYPES = new Set(['string', 'number', 'integer', 'boolean', 'null']);
 
 export interface VisitedSchemaNode {
   readonly node: JsonObject;
@@ -15,13 +17,16 @@ export interface VisitedSchemaNode {
 /**
  * Traverses the physical JSON Schema AST once per node, including `$defs` and
  * `definitions`, producing canonical RFC 6901 pointers.
+ * Returns `true` if traversal hit `MAX_WALK_DEPTH` or `MAX_WALK_NODES`.
  */
 export function walkSchemaNodes(
   schema: JsonObject,
   pointerPrefix = '',
   visitor: (visited: VisitedSchemaNode) => void,
-): void {
+): boolean {
   const activeObjects = new Set<JsonObject>();
+  let visitedNodes = 0;
+  let walkTruncated = false;
 
   function visit(
     node: JsonObject,
@@ -30,9 +35,14 @@ export function walkSchemaNodes(
     isRoot: boolean,
     recursionDepth: number,
   ): void {
-    if (recursionDepth >= MAX_WALK_DEPTH || activeObjects.has(node)) {
+    if (activeObjects.has(node)) {
       return;
     }
+    if (recursionDepth >= MAX_WALK_DEPTH || visitedNodes >= MAX_WALK_NODES) {
+      walkTruncated = true;
+      return;
+    }
+    visitedNodes += 1;
     activeObjects.add(node);
 
     try {
@@ -168,6 +178,7 @@ export function walkSchemaNodes(
 
   const rootPointer = pointerPrefix === '' ? '/' : pointerPrefix;
   visit(schema, rootPointer, 0, true, 0);
+  return walkTruncated;
 }
 
 interface RefStackFrame {
@@ -190,6 +201,25 @@ interface DfsResult {
 interface EscapeBudget {
   remaining: number;
   exhausted: boolean;
+}
+
+function isImmediateNonRecursiveEscape(branch: JsonObject): boolean {
+  if (typeof branch.$ref === 'string') {
+    return false;
+  }
+  if (branch.type === 'null') {
+    return true;
+  }
+  if (Array.isArray(branch.type) && branch.type.includes('null')) {
+    return true;
+  }
+  if (Object.hasOwn(branch, 'const')) {
+    return true;
+  }
+  if (Array.isArray(branch.enum) && branch.enum.length > 0) {
+    return true;
+  }
+  return typeof branch.type === 'string' && PRIMITIVE_TYPES.has(branch.type);
 }
 
 function isDefinitelyNonRecursiveEscape(
@@ -227,21 +257,7 @@ function isDefinitelyNonRecursiveEscape(
     );
   }
 
-  if (branch.type === 'null') {
-    return true;
-  }
-  if (Array.isArray(branch.type) && branch.type.includes('null')) {
-    return true;
-  }
-  if (Object.hasOwn(branch, 'const')) {
-    return true;
-  }
-  if (Array.isArray(branch.enum) && branch.enum.length > 0) {
-    return true;
-  }
-
-  const primitiveTypes = new Set(['string', 'number', 'integer', 'boolean', 'null']);
-  if (typeof branch.type === 'string' && primitiveTypes.has(branch.type)) {
+  if (isImmediateNonRecursiveEscape(branch)) {
     return true;
   }
 
@@ -379,7 +395,7 @@ export function analyzeSchemaComplexity(
   let numericBoundCount = 0;
   let refCount = 0;
 
-  walkSchemaNodes(root, pointerPrefix, ({ node }) => {
+  const walkTruncated = walkSchemaNodes(root, pointerPrefix, ({ node }) => {
     if (isObjectSchemaNode(node)) {
       objectCount += 1;
       if (isJsonObject(node.properties)) {
@@ -675,21 +691,44 @@ export function analyzeSchemaComplexity(
       if (!Array.isArray(branches)) {
         continue;
       }
-      const active = activeKeySet();
-      const escapeBudget: EscapeBudget = {
-        remaining: Math.min(MAX_ESCAPE_STEPS, totalEscapeRemaining),
-        exhausted: false,
-      };
-      const startRemaining = escapeBudget.remaining;
-      const hasEscapeBranch = branches.some(
-        (sibling) =>
-          isJsonObject(sibling) &&
-          isDefinitelyNonRecursiveEscape(sibling, active, root, new Set<string>(), escapeBudget, 0),
+      // Fast O(1) pass for direct non-recursive escapes (e.g. { "type": "null" }) so a complex
+      // earlier sibling can never starve a trivial escape branch regardless of array order.
+      let hasEscapeBranch = branches.some(
+        (sibling) => isJsonObject(sibling) && isImmediateNonRecursiveEscape(sibling),
       );
-      totalEscapeRemaining -= startRemaining - escapeBudget.remaining;
-      if (escapeBudget.exhausted) {
-        hitMaxVisits = true;
-        truncated = true;
+      if (!hasEscapeBranch) {
+        const active = activeKeySet();
+        let anyEscapeExhausted = false;
+        for (const sibling of branches) {
+          if (!isJsonObject(sibling)) {
+            continue;
+          }
+          const startRemaining = Math.min(MAX_ESCAPE_STEPS, totalEscapeRemaining);
+          const escapeBudget: EscapeBudget = {
+            remaining: startRemaining,
+            exhausted: false,
+          };
+          const escaped = isDefinitelyNonRecursiveEscape(
+            sibling,
+            active,
+            root,
+            new Set<string>(),
+            escapeBudget,
+            0,
+          );
+          totalEscapeRemaining -= startRemaining - escapeBudget.remaining;
+          if (escapeBudget.exhausted) {
+            anyEscapeExhausted = true;
+          }
+          if (escaped) {
+            hasEscapeBranch = true;
+            break;
+          }
+        }
+        if (!hasEscapeBranch && anyEscapeExhausted) {
+          hitMaxVisits = true;
+          truncated = true;
+        }
       }
       branches.forEach((branch, index) => {
         if (!isJsonObject(branch)) {
@@ -782,7 +821,7 @@ export function analyzeSchemaComplexity(
     }
   }
 
-  const truncated = analysisTruncated || hitMaxDepth || hitMaxVisits;
+  const truncated = analysisTruncated || hitMaxDepth || hitMaxVisits || walkTruncated;
 
   const branchingFactor =
     1 +

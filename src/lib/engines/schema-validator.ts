@@ -41,6 +41,15 @@ export const MAX_INPUT_CHARS = MAX_INPUT_BYTES;
 
 const UTF8_ENCODER = new TextEncoder();
 
+/**
+ * Checks whether `rawText` exceeds the 256 KB (262,144-byte) UTF-8 input cap.
+ * UTF-8 byte length is always >= UTF-16 code-unit length, so huge pastes reject in O(1)
+ * before allocating a Uint8Array via TextEncoder.
+ */
+export function exceedsInputByteLimit(rawText: string): boolean {
+  return rawText.length > MAX_INPUT_BYTES || UTF8_ENCODER.encode(rawText).length > MAX_INPUT_BYTES;
+}
+
 export interface BrowserScanOptions {
   readonly targets?: readonly ApiSurface[];
   readonly assumeStrict?: boolean;
@@ -181,9 +190,7 @@ export function scanSchemaText(
   rawText: string,
   options: BrowserScanOptions = {},
 ): BrowserScanOutcome {
-  // UTF-8 byte length is always >= UTF-16 code-unit length, so oversized pastes reject in O(1)
-  // before allocating a Uint8Array via TextEncoder.
-  if (rawText.length > MAX_INPUT_BYTES || UTF8_ENCODER.encode(rawText).length > MAX_INPUT_BYTES) {
+  if (exceedsInputByteLimit(rawText)) {
     return { ok: false, errorCode: 'too-large' };
   }
   const trimmed = rawText.trim();

@@ -1,4 +1,10 @@
-import { isJsonObject, isStringArray, joinPointer, resolveLocalRef } from '../json-pointer.ts';
+import {
+  formatJsonPreview,
+  isJsonObject,
+  isStringArray,
+  joinPointer,
+  resolveLocalRef,
+} from '../json-pointer.ts';
 import { isObjectSchemaNode, walkSchemaNodes } from '../complexity.ts';
 import type {
   Classification,
@@ -354,7 +360,7 @@ export function evaluateOpenAi(
           const observed =
             !('additionalProperties' in node)
               ? 'omitted'
-              : JSON.stringify(node.additionalProperties);
+              : formatJsonPreview(node.additionalProperties);
           diagnostics.push(
             makeDiagnostic(
               `${prefix}-001`,
@@ -420,7 +426,7 @@ export function evaluateOpenAi(
             `${prefix}-004`,
             artifact.filePath,
             joinPointer(pointer, 'default'),
-            `Found default value: ${JSON.stringify(node.default)}${strictSuffix}`,
+            `Found default value: ${formatJsonPreview(node.default)}${strictSuffix}`,
             strictClass,
           ),
         );
@@ -476,7 +482,7 @@ export function evaluateOpenAi(
               `${prefix}-008`,
               artifact.filePath,
               joinPointer(pointer, kw),
-              `Keyword "${kw}": ${JSON.stringify(node[kw])}`,
+              `Keyword "${kw}": ${formatJsonPreview(node[kw])}`,
             ),
           );
         }
@@ -489,7 +495,7 @@ export function evaluateOpenAi(
               `${prefix}-009`,
               artifact.filePath,
               joinPointer(pointer, kw),
-              `Keyword "${kw}": ${JSON.stringify(node[kw])}`,
+              `Keyword "${kw}": ${formatJsonPreview(node[kw])}`,
             ),
           );
         }

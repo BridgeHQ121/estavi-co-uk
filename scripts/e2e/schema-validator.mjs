@@ -182,7 +182,39 @@ export async function run(page, { lang, origin }) {
     0,
     'too-large banner renders localized byte-cap message rather than invalid-json parse detail',
   );
-  checks.push('oversized UTF-8 paste triggers localized too-large banner (not silent truncation)');
+  // Format JSON on oversized input must NOT parse/mutate the input or drop the too-large banner
+  await page.click('[data-sv-format]');
+  assert.equal(await page.getAttribute('[data-sv-banner]', 'data-state'), 'error');
+  assert.equal(await page.locator('[data-sv-banner-body] .ltr').count(), 0);
+  checks.push('oversized UTF-8 paste triggers localized too-large banner and Format JSON respects byte cap');
+
+  // Long unbreakable schema title & property key must never cause horizontal overflow on mobile
+  await page.fill(
+    '#sv-editor',
+    JSON.stringify({
+      type: 'object',
+      title: 'SuperLongUnbreakableSchemaTitleExceedingMobileViewportWidth1234567890',
+      properties: {
+        super_long_unbreakable_property_key_exceeding_mobile_viewport_1234567890: {
+          type: 'string',
+          default: 'x',
+        },
+      },
+    }),
+  );
+  await page.waitForFunction(
+    () =>
+      document
+        .querySelector('[data-sv-metrics]')
+        ?.textContent?.includes('SuperLongUnbreakableSchemaTitle'),
+    null,
+    T,
+  );
+  const longTitleOverflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  assert.ok(longTitleOverflow <= 1, `long unbreakable schema title caused ${longTitleOverflow}px horizontal overflow`);
+  checks.push('long unbreakable schema title & property key wrap with 0px horizontal overflow');
 
   // Minified valid clean JSON -> Format JSON pretty-prints, enables copy/export, shows clean banner
   await page.fill(
