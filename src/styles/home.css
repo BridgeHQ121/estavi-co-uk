@@ -124,8 +124,13 @@ tr.is-current .readout-fill {
 .instrument-grid {
   display: grid;
   gap: var(--space-5);
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr));
+  grid-template-columns: minmax(0, 1fr);
   align-items: stretch;
+}
+@media (min-width: 52rem) {
+  .instrument-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 .instrument-card {
   display: flex;
@@ -369,6 +374,84 @@ tr.is-current .readout-fill {
 }
 .preview-merkle[data-state='tampered'] .pv-status::before {
   content: '✕';
+}
+
+/* Schema ABI preview (FIG. 06). */
+.pv-schema-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+.pv-schema-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--rule);
+  background: var(--surface);
+}
+.pv-schema-provider {
+  font-family: var(--font-mono);
+  font-size: var(--step--2);
+  font-weight: 600;
+  color: var(--ink);
+}
+.pv-schema-pills {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+.pv-schema-pill {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 0.1rem 0.4rem;
+  border: 1px solid var(--rule);
+  white-space: nowrap;
+}
+.pv-pill-reject {
+  color: light-dark(#a81226, #ff8593);
+  border-color: var(--bad);
+  background: var(--bad-wash);
+}
+.pv-pill-strip {
+  color: light-dark(#764a0a, #f6c26b);
+  border-color: var(--sibling-fill);
+  background: var(--sibling-wash);
+}
+.pv-pill-unknown {
+  color: light-dark(#174cb0, #8cb8ff);
+  border-color: var(--path);
+  background: var(--path-wash);
+}
+.pv-pill-ok {
+  color: light-dark(#176940, #63e2a2);
+  border-color: var(--ok);
+  background: var(--ok-wash);
+}
+.pv-schema-input {
+  inline-size: 100%;
+  font-family: var(--font-mono);
+  font-size: max(16px, var(--step--2));
+  line-height: 1.45;
+  min-block-size: 6.5rem;
+  tab-size: 2;
+}
+.pv-schema-status {
+  margin: 0;
+  font-size: var(--step--1);
+  font-weight: 600;
+  color: light-dark(#176940, #63e2a2);
+}
+.preview-schema[data-state='reject'] .pv-schema-status {
+  color: light-dark(#a81226, #ff8593);
+}
+.preview-schema[data-state='strip'] .pv-schema-status {
+  color: light-dark(#764a0a, #f6c26b);
 }
 
 /* Guides index. */

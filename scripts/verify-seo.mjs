@@ -9,8 +9,13 @@ import path from 'node:path';
 import { THEME_SCRIPT_HASH } from '../src/lib/csp.ts';
 import { BING_VERIFY_META, INDEXNOW_KEY } from '../src/lib/analytics.ts';
 import { LANGS } from '../src/lib/locales.ts';
+import { GUIDES, LIVE_TOOLS } from '../src/lib/tools-registry.ts';
 
 const DIST = path.resolve(process.cwd(), 'dist');
+// Per language: home (1) + live tools + guides index (1) + guides + roadmap (1)
+const PAGES_PER_LANG = 1 + LIVE_TOOLS.length + 1 + GUIDES.length + 1;
+const EXPECTED_PAGES = PAGES_PER_LANG * LANGS.length;
+const OG_CARDS = ['home', ...LIVE_TOOLS.map((t) => t.id)];
 
 function walkHtml(dir, out = []) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -23,7 +28,11 @@ function walkHtml(dir, out = []) {
 
 const allHtml = walkHtml(DIST);
 const indexableHtml = allHtml.filter((f) => path.basename(f) !== '404.html');
-assert.equal(indexableHtml.length, 90, `Expected 90 indexable HTML pages across 10 languages, found ${indexableHtml.length}`);
+assert.equal(
+  indexableHtml.length,
+  EXPECTED_PAGES,
+  `Expected ${EXPECTED_PAGES} indexable HTML pages across ${LANGS.length} languages, found ${indexableHtml.length}`,
+);
 
 // Guard against promotional badges or unintended placeholder copy
 const FORBIDDEN = [/made with ai/i, /built with ai/i, /lorem ipsum/i];
@@ -56,7 +65,7 @@ for (const file of indexableHtml) {
 }
 
 // OG PNGs + favicons
-for (const card of ['home', 'token-cost', 'neural-autograd', 'merkle-verifier']) {
+for (const card of OG_CARDS) {
   const p = path.join(DIST, 'og', `${card}.png`);
   assert.ok(fs.existsSync(p), `Missing OG card ${p}`);
   const size = fs.statSync(p).size;
@@ -66,9 +75,13 @@ for (const asset of ['favicon.svg', 'favicon.ico', 'apple-touch-icon.png', 'robo
   assert.ok(fs.existsSync(path.join(DIST, asset)), `Missing dist/${asset}`);
 }
 
+const llmsFull = fs.readFileSync(path.join(DIST, 'llms-full.txt'), 'utf8');
+assert.match(llmsFull, /### FIG\. 06 — JSON Schema & Structured Output ABI Validator/, 'llms-full.txt missing FIG. 06 heading');
+assert.match(llmsFull, /model-abi-diff/, 'llms-full.txt missing FIG. 06 schema-validator methodology');
+
 const sitemap = fs.readFileSync(path.join(DIST, 'sitemap.xml'), 'utf8');
 const urlCount = (sitemap.match(/<loc>/g) || []).length;
-assert.equal(urlCount, 90, `Expected 90 URLs in sitemap.xml, found ${urlCount}`);
+assert.equal(urlCount, EXPECTED_PAGES, `Expected ${EXPECTED_PAGES} URLs in sitemap.xml, found ${urlCount}`);
 
 for (const lang of LANGS) {
   const rssFile = lang === 'en' ? path.join(DIST, 'rss.xml') : path.join(DIST, lang, 'rss.xml');
@@ -80,5 +93,5 @@ assert.ok(fs.existsSync(keyFile), `Missing IndexNow key file ${keyFile}`);
 assert.equal(fs.readFileSync(keyFile, 'utf8').trim(), INDEXNOW_KEY);
 
 console.log(
-  `SEO/GEO VERIFICATION PASSED: ${indexableHtml.length}/90 HTML pages (10 languages), 4 OG PNGs (<120 KB), ${urlCount} sitemap URLs, 10 RSS feeds, llms.txt + llms-full.txt, IndexNow key, Bing meta, strict CSP hash match OK.`,
+  `SEO/GEO VERIFICATION PASSED: ${indexableHtml.length}/${EXPECTED_PAGES} HTML pages (${LANGS.length} languages), ${OG_CARDS.length} OG PNGs (<120 KB), ${urlCount} sitemap URLs, ${LANGS.length} RSS feeds, llms.txt + llms-full.txt, IndexNow key, Bing meta, strict CSP hash match OK.`,
 );

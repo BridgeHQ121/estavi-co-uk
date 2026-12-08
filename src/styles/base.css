@@ -1074,6 +1074,17 @@ tbody tr:hover {
   gap: var(--space-5);
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
 }
+/* Symmetric 2-column card grid (e.g. 4 live instruments → 2×2 on tablet/desktop, 1-col on mobile). */
+.grid-2-cols {
+  display: grid;
+  gap: var(--space-5);
+  grid-template-columns: minmax(0, 1fr);
+}
+@media (min-width: 48rem) {
+  .grid-2-cols {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 .grid-3 {
   display: grid;
   gap: var(--space-5);

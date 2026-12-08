@@ -61,3 +61,18 @@ export function sparkPath(losses: readonly number[], w: number, h: number, top: 
 export function scatterXY(x: readonly number[]): [number, number] {
   return [Number((50 + x[0] * 46).toFixed(2)), Number((50 - x[1] * 46).toFixed(2))];
 }
+
+/** Compact JSON Schema used in the homepage FIG. 06 live preview (identical in every language). */
+export const SCHEMA_PREVIEW_DEFAULT = JSON.stringify(
+  {
+    type: 'object',
+    additionalProperties: false,
+    properties: {
+      sku: { type: 'string', minLength: 3 },
+      note: { type: 'string' },
+    },
+    required: ['sku'],
+  },
+  null,
+  2,
+);

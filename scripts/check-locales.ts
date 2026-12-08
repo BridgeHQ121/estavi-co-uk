@@ -28,7 +28,9 @@ const LATIN_ALLOW = new Set(
   google meta token tokens sentencepiece spm tanh relu sigmoid xor mlp sgd merkle micrograd karpathy andrej value backward topo web crypto api
   pass fail tamper detected invalid proof leaf leafindex root treesize position left right hash scheme odd steps space usd gbp
   null true false min max log exp pow neg sub div mul add src lib engines tests tools registry i18n npm run test all ts md
-  persian english arabic latin han kana hangul cyrillic emoji ascii id key keys`.split(/\s+/).filter(Boolean),
+  persian english arabic latin han kana hangul cyrillic emoji ascii id key keys
+  schema schemas abi mcp sarif strict reject silent strip unknown output config response text format generatecontent
+  model diff list ref defs node dfs cli responses chat completions messages interactions thinking pointer pointers`.split(/\s+/).filter(Boolean),
 );
 
 /** ZWNJ is legitimate only inside an Arabic-script word (Persian examples may appear in any language). */

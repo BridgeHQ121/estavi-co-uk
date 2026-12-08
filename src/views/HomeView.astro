@@ -16,10 +16,12 @@ import { SUPPORT_PROMPT } from '../lib/presets.ts';
 import { countTokens, tokenize } from '../lib/engines/tokenizer.ts';
 import { MLP, makeDataset, trainStep } from '../lib/engines/autograd.ts';
 import { buildTree } from '../lib/engines/merkle.ts';
+import { scanSchemaText, type SurfaceSummary } from '../lib/engines/schema-validator.ts';
 import {
   MERKLE_PREVIEW_LAYOUT,
   MERKLE_PREVIEW_LEAVES,
   MERKLE_PREVIEW_TAMPER_INDEX,
+  SCHEMA_PREVIEW_DEFAULT,
   TOKEN_PREVIEW_CHIPS,
   TRAIN_PREVIEW,
   scatterXY,
@@ -70,6 +72,18 @@ const merkleEdges = MERKLE_PREVIEW_LAYOUT.slice(1).flatMap((row, level) =>
   ),
 );
 
+/* Schema ABI preview: evaluated at build time against OpenAI, Anthropic and Gemini. */
+const schemaOutcome = scanSchemaText(SCHEMA_PREVIEW_DEFAULT);
+const schemaSurfaces: readonly SurfaceSummary[] = schemaOutcome.ok ? schemaOutcome.report.summary.bySurface : [];
+const schemaCounts = schemaOutcome.ok ? schemaOutcome.report.summary.counts : { REJECT: 0, SILENT_STRIP: 0, UNKNOWN: 0 };
+const schemaInitialSummary =
+  schemaCounts.REJECT + schemaCounts.SILENT_STRIP + schemaCounts.UNKNOWN === 0
+    ? h.previewSchemaClean
+    : h.previewSchemaSummary
+        .replace('{reject}', num(schemaCounts.REJECT))
+        .replace('{strip}', num(schemaCounts.SILENT_STRIP))
+        .replace('{unknown}', num(schemaCounts.UNKNOWN));
+
 /* Guides in this language. */
 const guides = await Promise.all(
   GUIDES.map(async (g) => {
@@ -92,6 +106,11 @@ const clientData = {
   tamperIndex: MERKLE_PREVIEW_TAMPER_INDEX,
   sealedRoot: rootHex,
   chipLimit: TOKEN_PREVIEW_CHIPS,
+  schemaClean: h.previewSchemaClean,
+  schemaInvalid: h.previewSchemaInvalid,
+  schemaSummary: h.previewSchemaSummary,
+  schemaOk: h.previewSchemaOk,
+  providers: d.schemaValidator.providers,
 };
 
 const path = '/';
@@ -243,6 +262,44 @@ const runLocally = `git clone ${REPO_URL}.git\ncd estavi-co-uk\nnpm ci\nnpm run 
                   </p>
                   <p class="pv-status" data-pv-status aria-live="polite">
                     {h.previewSealed}
+                  </p>
+                </div>
+              )}
+
+              {tool.id === 'schema-validator' && (
+                <div class="preview preview-schema" data-state={schemaCounts.REJECT > 0 ? 'reject' : schemaCounts.SILENT_STRIP > 0 ? 'strip' : 'clean'}>
+                  <ul class="pv-schema-rows" data-pv-schema-rows>
+                    {schemaSurfaces.map((row) => (
+                      <li class="pv-schema-row" data-pv-surface={row.apiSurface}>
+                        <span class="pv-schema-provider ltr">{d.schemaValidator.providers[row.provider]}</span>
+                        <span class="pv-schema-pills ltr">
+                          {row.total === 0 ? (
+                            <span class="pv-schema-pill pv-pill-ok">{h.previewSchemaOk}</span>
+                          ) : (
+                            <>
+                              {row.REJECT > 0 && <span class="pv-schema-pill pv-pill-reject">{`${num(row.REJECT)} REJECT`}</span>}
+                              {row.SILENT_STRIP > 0 && <span class="pv-schema-pill pv-pill-strip">{`${num(row.SILENT_STRIP)} STRIP`}</span>}
+                              {row.UNKNOWN > 0 && <span class="pv-schema-pill pv-pill-unknown">{`${num(row.UNKNOWN)} UNKNOWN`}</span>}
+                            </>
+                          )}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                  <label class="label" for="pv-schema-input">
+                    {h.previewSchema}
+                  </label>
+                  <textarea
+                    id="pv-schema-input"
+                    class="pv-schema-input ltr"
+                    dir="ltr"
+                    rows="5"
+                    spellcheck="false"
+                    autocomplete="off"
+                    set:text={SCHEMA_PREVIEW_DEFAULT}
+                  ></textarea>
+                  <p class="pv-schema-status" data-pv-schema-status aria-live="polite">
+                    {schemaInitialSummary}
                   </p>
                 </div>
               )}

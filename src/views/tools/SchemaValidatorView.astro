@@ -1,0 +1,233 @@
+---
+/**
+ * FIG. 06 — JSON Schema & Structured Output ABI Validator.
+ * Static structure (plates, presets, surface checkboxes, editor, summary frame) is server-rendered;
+ * src/scripts/schema-validator.ts wires the pure browser engine in src/lib/engines/schema-validator.ts
+ * using DOM helpers only (strict CSP: zero inline styles or inline executable scripts).
+ */
+import type { Lang } from '../../lib/locales.ts';
+import Plate from '../../components/Plate.astro';
+import { t } from '../../lib/i18n/index.ts';
+import { serializeJsonLd } from '../../lib/xml.ts';
+import {
+  ALL_API_SURFACES,
+  DEFAULT_TARGET_SURFACES,
+  MAX_INPUT_CHARS,
+  REPOSITORY_URL,
+  SCHEMA_PRESETS,
+  SCHEMA_PRESET_IDS,
+  type ApiSurface,
+} from '../../lib/engines/schema-validator.ts';
+import '../../styles/tools/schema-validator.css';
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+const d = t(lang);
+const sv = d.schemaValidator;
+const figLabel = d.common.figure;
+const defaultSurfaceSet = new Set<ApiSurface>(DEFAULT_TARGET_SURFACES);
+
+const { methodology: _methodology, metaTitle: _metaTitle, metaDescription: _metaDescription, intro: _intro, ...strings } = sv;
+const data = {
+  defaultPreset: 'ecommerce' as const,
+  defaultSurfaces: DEFAULT_TARGET_SURFACES,
+  allSurfaces: ALL_API_SURFACES,
+  presets: SCHEMA_PRESETS,
+  repoUrl: REPOSITORY_URL,
+  t: strings,
+  common: {
+    copy: d.common.copy,
+    copied: d.common.copied,
+    copyFailed: d.common.copyFailed,
+    reset: d.common.reset,
+    externalLink: d.common.externalLink,
+  },
+  exportJson: d.tokenCost.exportJson,
+};
+---
+
+<div class="sv-root" data-sv>
+  <script type="application/json" id="sv-data" set:html={serializeJsonLd(data)}></script>
+  <div class="live-region" aria-live="polite" aria-atomic="true" data-sv-live></div>
+
+  <div class="sv-grid-top">
+    <Plate id="sv-input-plate" title={sv.inputTitle} fig="06.1" figLabel={figLabel}>
+      <fieldset class="sv-fieldset">
+        <legend>{sv.presets}</legend>
+        <div class="sv-presets">
+          {
+            SCHEMA_PRESET_IDS.map((key) => (
+              <button
+                type="button"
+                class="btn btn-ghost btn-small sv-preset"
+                data-sv-preset={key}
+                aria-pressed={key === 'ecommerce' ? 'true' : 'false'}
+              >
+                {sv.presetNames[key]}
+              </button>
+            ))
+          }
+        </div>
+      </fieldset>
+
+      <fieldset class="sv-fieldset">
+        <legend>{sv.surfaces}</legend>
+        <div class="sv-surfaces">
+          {
+            ALL_API_SURFACES.map((surface) => (
+              <label class="check sv-surface-item">
+                <input
+                  type="checkbox"
+                  name="sv-surface"
+                  value={surface}
+                  data-sv-surface={surface}
+                  checked={defaultSurfaceSet.has(surface)}
+                />
+                <span>{sv.surfaceNames[surface]}</span>
+              </label>
+            ))
+          }
+        </div>
+      </fieldset>
+
+      <div class="sv-strict-box">
+        <label class="check">
+          <input
+            type="checkbox"
+            id="sv-assume-strict"
+            data-sv-assume-strict
+            aria-describedby="sv-assume-strict-help"
+          />
+          <span>{sv.assumeStrict}</span>
+        </label>
+        <p class="sv-help" id="sv-assume-strict-help">{sv.assumeStrictHelp}</p>
+      </div>
+
+      <div class="field">
+        <div class="sv-editor-head">
+          <label for="sv-editor">{sv.editorLabel}</label>
+          <span class="sv-kind-badge ltr" data-sv-kind>{sv.kinds['json-schema']}</span>
+        </div>
+        <textarea
+          id="sv-editor"
+          class="sv-editor ltr"
+          dir="ltr"
+          rows="16"
+          maxlength={MAX_INPUT_CHARS}
+          spellcheck="false"
+          autocomplete="off"
+          autocapitalize="off"
+          data-sv-input
+          data-clarity-mask="true"
+          set:text={SCHEMA_PRESETS.ecommerce}
+        ></textarea>
+      </div>
+
+      <div class="btn-row sv-editor-actions">
+        <button type="button" class="btn btn-small" data-sv-format>{sv.formatJson}</button>
+        <button type="button" class="btn btn-ghost btn-small" data-sv-reset>{d.common.reset}</button>
+      </div>
+    </Plate>
+
+    <Plate id="sv-summary-plate" title={sv.summaryTitle} fig="06.2" figLabel={figLabel} class="sv-summary-plate">
+      <div class="sv-counts" aria-label={sv.summaryTitle}>
+        <div class="sv-count-card sv-count-reject">
+          <span class="sv-count-label ltr"><span aria-hidden="true">✕</span> {sv.classifications.REJECT}</span>
+          <span class="sv-count-num mono-num" data-sv-count="REJECT">0</span>
+          <span class="sv-count-hint">{sv.classificationHints.REJECT}</span>
+        </div>
+        <div class="sv-count-card sv-count-strip">
+          <span class="sv-count-label ltr"><span aria-hidden="true">⚠</span> {sv.classifications.SILENT_STRIP}</span>
+          <span class="sv-count-num mono-num" data-sv-count="SILENT_STRIP">0</span>
+          <span class="sv-count-hint">{sv.classificationHints.SILENT_STRIP}</span>
+        </div>
+        <div class="sv-count-card sv-count-unknown">
+          <span class="sv-count-label ltr"><span aria-hidden="true">?</span> {sv.classifications.UNKNOWN}</span>
+          <span class="sv-count-num mono-num" data-sv-count="UNKNOWN">0</span>
+          <span class="sv-count-hint">{sv.classificationHints.UNKNOWN}</span>
+        </div>
+      </div>
+
+      <p class="sv-help" id="sv-surface-caption">{sv.surfaceTableCaption}</p>
+      <div class="table-scroll" role="region" aria-labelledby="sv-surface-caption" tabindex="0">
+        <table class="sv-surface-table">
+          <caption class="visually-hidden">{sv.surfaceTableCaption}</caption>
+          <thead>
+            <tr>
+              <th scope="col">{sv.colSurface}</th>
+              <th scope="col" class="n ltr">{sv.classifications.REJECT}</th>
+              <th scope="col" class="n ltr">{sv.classifications.SILENT_STRIP}</th>
+              <th scope="col" class="n ltr">{sv.classifications.UNKNOWN}</th>
+              <th scope="col" class="n">{sv.colTotal}</th>
+            </tr>
+          </thead>
+          <tbody data-sv-surface-rows></tbody>
+        </table>
+      </div>
+
+      <h3 class="label sv-subhead">{sv.metricsTitle}</h3>
+      <div class="sv-metrics-wrap" data-sv-metrics></div>
+
+      <div class="sv-export-bar">
+        <div class="sv-copy-row">
+          <button type="button" class="btn btn-primary btn-small" data-sv-copy-report>{sv.copyReport}</button>
+          <button type="button" class="btn btn-small" data-sv-download-report>{d.tokenCost.exportJson}</button>
+          <span class="sv-copy-status" role="status" data-sv-copy-status></span>
+        </div>
+        <a class="sv-cli-link" href={REPOSITORY_URL} rel="noopener">
+          {sv.cliLink} <span class="visually-hidden">{d.common.externalLink}</span>
+        </a>
+        <p class="sv-disclaimer">{sv.disclaimer}</p>
+      </div>
+    </Plate>
+  </div>
+
+  <Plate id="sv-diagnostics-plate" title={sv.diagnosticsTitle} fig="06.3" figLabel={figLabel}>
+    <div class="sv-filters">
+      <div class="sv-filter-group" role="group" aria-label={sv.filterClassLabel}>
+        <span class="label sv-filter-label">{sv.filterClassLabel}</span>
+        <button type="button" class="btn btn-ghost btn-small sv-filter-btn" data-sv-filter-class="all" aria-pressed="true">
+          {sv.filterAll}
+        </button>
+        <button type="button" class="btn btn-ghost btn-small sv-filter-btn ltr" data-sv-filter-class="REJECT" aria-pressed="false">
+          {sv.classifications.REJECT}
+        </button>
+        <button type="button" class="btn btn-ghost btn-small sv-filter-btn ltr" data-sv-filter-class="SILENT_STRIP" aria-pressed="false">
+          {sv.classifications.SILENT_STRIP}
+        </button>
+        <button type="button" class="btn btn-ghost btn-small sv-filter-btn ltr" data-sv-filter-class="UNKNOWN" aria-pressed="false">
+          {sv.classifications.UNKNOWN}
+        </button>
+      </div>
+
+      <div class="sv-filter-group" role="group" aria-label={sv.filterProviderLabel}>
+        <span class="label sv-filter-label">{sv.filterProviderLabel}</span>
+        <button type="button" class="btn btn-ghost btn-small sv-filter-btn" data-sv-filter-provider="all" aria-pressed="true">
+          {sv.filterAll}
+        </button>
+        <button type="button" class="btn btn-ghost btn-small sv-filter-btn" data-sv-filter-provider="openai" aria-pressed="false">
+          {sv.providers.openai}
+        </button>
+        <button type="button" class="btn btn-ghost btn-small sv-filter-btn" data-sv-filter-provider="anthropic" aria-pressed="false">
+          {sv.providers.anthropic}
+        </button>
+        <button type="button" class="btn btn-ghost btn-small sv-filter-btn" data-sv-filter-provider="gemini" aria-pressed="false">
+          {sv.providers.gemini}
+        </button>
+      </div>
+    </div>
+
+    <div class="sv-banner" data-sv-banner hidden>
+      <p class="sv-banner-title" data-sv-banner-title></p>
+      <p class="sv-banner-body" data-sv-banner-body></p>
+    </div>
+
+    <ol class="sv-diag-list" data-sv-list aria-label={sv.diagnosticsTitle}></ol>
+  </Plate>
+</div>
+
+<script>
+  import '../../scripts/schema-validator.ts';
+</script>

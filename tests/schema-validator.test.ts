@@ -1,0 +1,464 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import {
+  ALL_API_SURFACES,
+  DEFAULT_TARGET_SURFACES,
+  MAX_INPUT_CHARS,
+  SCHEMA_PRESET_IDS,
+  SCHEMA_PRESET_OBJECTS,
+  SCHEMA_PRESETS,
+  analyzeSchemaComplexity,
+  evaluateArtifact,
+  parseArtifactObject,
+  scanParsedObject,
+  scanSchemaText,
+  type ApiSurface,
+  type Diagnostic,
+  type JsonObject,
+} from '../src/lib/engines/schema-validator.ts';
+
+function nestedChain(depth: number): JsonObject {
+  let node: JsonObject = { type: 'string' };
+  for (let i = depth; i >= 1; i -= 1) {
+    const key = `k${i}`;
+    node = {
+      type: 'object',
+      additionalProperties: false,
+      properties: { [key]: node },
+      required: [key],
+    };
+  }
+  return node;
+}
+
+function diagnosticSignature(diags: readonly Diagnostic[]): string[] {
+  return diags.map(
+    (d) => `${d.apiSurface}|${d.ruleId}|${d.classification}|${d.jsonPointer}|${d.modelFamily}`,
+  );
+}
+
+test('browser engine files have zero node:* imports and zero Node globals', () => {
+  const engineRoot = path.resolve(process.cwd(), 'src/lib/engines');
+  const files = [
+    path.join(engineRoot, 'schema-validator.ts'),
+    path.join(engineRoot, 'abi/types.ts'),
+    path.join(engineRoot, 'abi/json-pointer.ts'),
+    path.join(engineRoot, 'abi/complexity.ts'),
+    path.join(engineRoot, 'abi/parse-object.ts'),
+    path.join(engineRoot, 'abi/rules/index.ts'),
+    path.join(engineRoot, 'abi/rules/openai.ts'),
+    path.join(engineRoot, 'abi/rules/anthropic.ts'),
+    path.join(engineRoot, 'abi/rules/gemini.ts'),
+  ];
+  for (const file of files) {
+    const src = fs.readFileSync(file, 'utf8');
+    assert.ok(!/from\s+['"]node:/.test(src), `${file} must not import node:* modules`);
+    assert.ok(!/\bprocess\./.test(src), `${file} must not reference Node process global`);
+    assert.ok(!/\bBuffer\./.test(src), `${file} must not reference Node Buffer global`);
+  }
+});
+
+test('all 4 curated presets parse cleanly and trigger expected cross-provider diagnostics', () => {
+  // 1. Strict E-Commerce Schema
+  const ecom = scanSchemaText(SCHEMA_PRESETS.ecommerce);
+  assert.equal(ecom.ok, true);
+  if (!ecom.ok) return;
+  assert.equal(ecom.artifact.kind, 'json-schema');
+  const ecomIds = new Set(ecom.artifactReport.diagnostics.map((d) => d.ruleId));
+  assert.ok(ecomIds.has('OPENAI-RESP-002'), 'OpenAI rejects optional promoCode');
+  assert.ok(ecomIds.has('OPENAI-RESP-004'), 'OpenAI rejects default keyword');
+  assert.ok(ecomIds.has('OPENAI-RESP-008'), 'OpenAI SILENT_STRIP on minLength/maxLength/uniqueItems/minProperties');
+  assert.ok(!ecomIds.has('ANTHROPIC-OUT-002'), 'Anthropic natively allows optional promoCode');
+  assert.ok(ecomIds.has('ANTHROPIC-OUT-004'), 'Anthropic SILENT_STRIP on minItems: 2 / minLength / minimum');
+  assert.ok(ecomIds.has('GEMINI-INT-002'), 'Gemini SILENT_STRIP on minLength/maxLength/uniqueItems/minProperties');
+  assert.ok(ecomIds.has('GEMINI-INT-007'), 'Gemini UNKNOWN on format: "email"');
+
+  // 2. MCP tools/list manifest
+  const mcpDefault = scanSchemaText(SCHEMA_PRESETS.mcp, {
+    targets: ['openai-chat-strict', 'anthropic-tools-strict', 'gemini-interactions-2026-05'],
+    assumeStrict: false,
+  });
+  assert.equal(mcpDefault.ok, true);
+  if (!mcpDefault.ok) return;
+  assert.equal(mcpDefault.artifact.kind, 'mcp-tools-list');
+  assert.equal(mcpDefault.artifact.schemas.length, 2);
+
+  const mcpStrict = scanSchemaText(SCHEMA_PRESETS.mcp, {
+    targets: ['openai-chat-strict', 'anthropic-tools-strict', 'gemini-interactions-2026-05'],
+    assumeStrict: true,
+  });
+  assert.equal(mcpStrict.ok, true);
+  if (!mcpStrict.ok) return;
+  // Untagged search_catalog strict violations promote from UNKNOWN -> REJECT when assumeStrict=true
+  assert.ok(
+    mcpStrict.report.summary.counts.REJECT > mcpDefault.report.summary.counts.REJECT,
+    'assumeStrict=true promotes untagged tool violations from UNKNOWN to REJECT',
+  );
+  assert.ok(
+    mcpDefault.artifactReport.diagnostics.some(
+      (d) => d.ruleId === 'ANTHROPIC-TOOL-010' && d.classification === 'UNKNOWN',
+    ),
+    'Anthropic flags bounded recursive $ref as UNKNOWN',
+  );
+  assert.ok(
+    !mcpDefault.artifactReport.diagnostics.some((d) => d.ruleId === 'GEMINI-INT-003'),
+    'Gemini Interactions allows bounded recursive $ref without REJECT',
+  );
+
+  // 3. Multi-Feature Request (thinking + tools + output_config)
+  const multi = scanSchemaText(SCHEMA_PRESETS.multifeature);
+  assert.equal(multi.ok, true);
+  if (!multi.ok) return;
+  assert.equal(multi.artifact.kind, 'provider-request');
+  const multiIds = new Set(multi.artifactReport.diagnostics.map((d) => d.ruleId));
+  assert.ok(multiIds.has('OPENAI-RESP-015'), 'OpenAI rejects Anthropic output_config');
+  assert.ok(multiIds.has('ANTHROPIC-OUT-005'), 'Anthropic rejects thinking + forced tool_choice');
+  assert.ok(multiIds.has('ANTHROPIC-OUT-006'), 'Anthropic warns UNKNOWN on thinking + tools + output_config');
+  assert.ok(multiIds.has('GEMINI-INT-001'), 'Gemini Interactions rejects Anthropic output_config');
+  assert.ok(multiIds.has('GEMINI-INT-006'), 'Gemini Interactions warns UNKNOWN on non-Gemini model with tools + structured output');
+
+  // 4. OpenAI Nesting Depth 11 + Unbounded Cycle Stress Test
+  const stress = scanSchemaText(SCHEMA_PRESETS.stress);
+  assert.equal(stress.ok, true);
+  if (!stress.ok) return;
+  assert.equal(stress.artifact.kind, 'json-schema');
+  assert.equal(stress.artifactReport.schemas[0].metrics.maxDepth, 11);
+  const stressIds = new Set(stress.artifactReport.diagnostics.map((d) => d.ruleId));
+  assert.ok(stressIds.has('OPENAI-RESP-006'), 'OpenAI rejects nesting depth 11 (> 10)');
+  assert.ok(stressIds.has('ANTHROPIC-OUT-003'), 'Anthropic rejects unbounded cycle');
+  assert.ok(stressIds.has('GEMINI-INT-003'), 'Gemini rejects unbounded required recursion');
+});
+
+test('OpenAI official boundaries: nesting depth 10 vs 11, properties 5000, enums 1000, single large enum > 250 / > 15000 chars', () => {
+  const depth10 = scanParsedObject(nestedChain(10), { targets: ['openai-responses-strict'] });
+  assert.equal(depth10.ok, true);
+  if (depth10.ok) {
+    assert.equal(depth10.artifactReport.schemas[0].metrics.maxDepth, 10);
+    assert.equal(
+      depth10.artifactReport.diagnostics.filter((d) => d.ruleId === 'OPENAI-RESP-006').length,
+      0,
+      'depth 10 must pass OpenAI nesting limit',
+    );
+  }
+
+  const depth11 = scanParsedObject(nestedChain(11), { targets: ['openai-responses-strict'] });
+  assert.equal(depth11.ok, true);
+  if (depth11.ok) {
+    assert.equal(depth11.artifactReport.schemas[0].metrics.maxDepth, 11);
+    assert.equal(
+      depth11.artifactReport.diagnostics.filter((d) => d.ruleId === 'OPENAI-RESP-006').length,
+      1,
+      'depth 11 must trigger OPENAI-RESP-006',
+    );
+  }
+
+  // Single string enum with 251 values x 61 chars = 15,311 chars (> 15,000 limit)
+  const bigEnumValues = Array.from({ length: 251 }, (_, i) => `val_${String(i).padStart(4, '0')}_${'x'.repeat(52)}`);
+  const bigEnumSchema: JsonObject = {
+    type: 'object',
+    additionalProperties: false,
+    properties: { code: { type: 'string', enum: bigEnumValues } },
+    required: ['code'],
+  };
+  const bigEnumRes = scanParsedObject(bigEnumSchema, { targets: ['openai-responses-strict'] });
+  assert.equal(bigEnumRes.ok, true);
+  if (bigEnumRes.ok) {
+    assert.ok(
+      bigEnumRes.artifactReport.diagnostics.some(
+        (d) => d.ruleId === 'OPENAI-RESP-011' && d.jsonPointer === '/properties/code/enum',
+      ),
+      'single string enum > 250 values and > 15,000 chars triggers OPENAI-RESP-011',
+    );
+  }
+
+  // 250 values x 65 chars = 16,250 chars does NOT trip the >250 single-enum threshold (and <120,000 total)
+  const boundaryEnumValues = Array.from({ length: 250 }, (_, i) => `val_${String(i).padStart(4, '0')}_${'y'.repeat(56)}`);
+  const okEnumRes = scanParsedObject(
+    {
+      type: 'object',
+      additionalProperties: false,
+      properties: { code: { type: 'string', enum: boundaryEnumValues } },
+      required: ['code'],
+    },
+    { targets: ['openai-responses-strict'] },
+  );
+  assert.equal(okEnumRes.ok, true);
+  if (okEnumRes.ok) {
+    assert.equal(
+      okEnumRes.artifactReport.diagnostics.filter((d) => d.ruleId === 'OPENAI-RESP-011').length,
+      0,
+    );
+  }
+
+  // 5,000 properties OK vs 5,001 triggers OPENAI-RESP-011
+  const makePropsSchema = (count: number): JsonObject => {
+    const props: JsonObject = {};
+    const req: string[] = [];
+    for (let i = 0; i < count; i += 1) {
+      const k = `p${i}`;
+      props[k] = { type: 'string' };
+      req.push(k);
+    }
+    return { type: 'object', additionalProperties: false, properties: props, required: req };
+  };
+  const props5000 = scanParsedObject(makePropsSchema(5_000), { targets: ['openai-responses-strict'] });
+  const props5001 = scanParsedObject(makePropsSchema(5_001), { targets: ['openai-responses-strict'] });
+  assert.equal(props5000.ok && props5001.ok, true);
+  if (props5000.ok && props5001.ok) {
+    assert.equal(props5000.artifactReport.diagnostics.filter((d) => d.ruleId === 'OPENAI-RESP-011').length, 0);
+    assert.equal(props5001.artifactReport.diagnostics.filter((d) => d.ruleId === 'OPENAI-RESP-011').length, 1);
+  }
+
+  // 1,000 total enum values OK vs 1,001 triggers OPENAI-RESP-011 (split across 5 small enums of <= 250 each)
+  const makeEnumsSchema = (total: number): JsonObject => {
+    const props: JsonObject = {};
+    const req: string[] = [];
+    let remaining = total;
+    let group = 0;
+    while (remaining > 0) {
+      const batch = Math.min(200, remaining);
+      const k = `e${group}`;
+      props[k] = { type: 'string', enum: Array.from({ length: batch }, (_, i) => `v${group}_${i}`) };
+      req.push(k);
+      remaining -= batch;
+      group += 1;
+    }
+    return { type: 'object', additionalProperties: false, properties: props, required: req };
+  };
+  const enums1000 = scanParsedObject(makeEnumsSchema(1_000), { targets: ['openai-responses-strict'] });
+  const enums1001 = scanParsedObject(makeEnumsSchema(1_001), { targets: ['openai-responses-strict'] });
+  assert.equal(enums1000.ok && enums1001.ok, true);
+  if (enums1000.ok && enums1001.ok) {
+    assert.equal(enums1000.artifactReport.diagnostics.filter((d) => d.ruleId === 'OPENAI-RESP-011').length, 0);
+    assert.equal(enums1001.artifactReport.diagnostics.filter((d) => d.ruleId === 'OPENAI-RESP-011').length, 1);
+  }
+
+  // 120,000 aggregate string chars OK vs 120,001 triggers OPENAI-RESP-011
+  const makeStrCharsSchema = (totalChars: number): JsonObject => {
+    // 10 properties named "s0".."s9" (2 chars each = 20 chars) + const string values
+    const props: JsonObject = {};
+    const req: string[] = [];
+    let remaining = totalChars - 20;
+    for (let i = 0; i < 10; i += 1) {
+      const k = `s${i}`;
+      const len = i === 9 ? remaining : Math.floor(remaining / (10 - i));
+      remaining -= len;
+      props[k] = { type: 'string', const: 'a'.repeat(len) };
+      req.push(k);
+    }
+    return { type: 'object', additionalProperties: false, properties: props, required: req };
+  };
+  const chars120k = scanParsedObject(makeStrCharsSchema(120_000), { targets: ['openai-responses-strict'] });
+  const chars120k1 = scanParsedObject(makeStrCharsSchema(120_001), { targets: ['openai-responses-strict'] });
+  assert.equal(chars120k.ok && chars120k1.ok, true);
+  if (chars120k.ok && chars120k1.ok) {
+    assert.equal(chars120k.artifactReport.diagnostics.filter((d) => d.ruleId === 'OPENAI-RESP-011').length, 0);
+    assert.equal(chars120k1.artifactReport.diagnostics.filter((d) => d.ruleId === 'OPENAI-RESP-011').length, 1);
+  }
+});
+
+test('Anthropic allows optional properties, rejects undeclared required keys, pins modelFamily claude-4+', () => {
+  const validOptional: JsonObject = {
+    type: 'object',
+    additionalProperties: false,
+    properties: { id: { type: 'string' }, note: { type: 'string' } },
+    required: ['id'],
+  };
+  const resOk = scanParsedObject(validOptional, { targets: ['anthropic-messages-output-config'] });
+  assert.equal(resOk.ok, true);
+  if (resOk.ok) {
+    assert.equal(resOk.artifactReport.diagnostics.length, 0);
+  }
+
+  const undeclaredReq: JsonObject = {
+    type: 'object',
+    additionalProperties: false,
+    properties: { id: { type: 'string' } },
+    required: ['id', 'ghost'],
+  };
+  const resBad = scanParsedObject(undeclaredReq, { targets: ['anthropic-messages-output-config'] });
+  assert.equal(resBad.ok, true);
+  if (resBad.ok) {
+    const d = resBad.artifactReport.diagnostics.find((x) => x.ruleId === 'ANTHROPIC-OUT-002');
+    assert.ok(d, 'undeclared required key must trigger ANTHROPIC-OUT-002');
+    assert.equal(d.classification, 'REJECT');
+    assert.equal(d.modelFamily, 'claude-4+');
+  }
+});
+
+test('Gemini Interactions 2026-05-20 flags all 8 SILENT_STRIP keywords and legacy response_schema', () => {
+  const stripSchema: JsonObject = {
+    type: 'object',
+    minProperties: 1,
+    maxProperties: 5,
+    properties: {
+      name: { type: 'string', minLength: 2, maxLength: 50 },
+      items: {
+        type: 'array',
+        items: { type: 'string' },
+        uniqueItems: true,
+        contains: { type: 'string' },
+        minContains: 1,
+        maxContains: 3,
+      },
+    },
+    required: ['name'],
+  };
+  const res = scanParsedObject(stripSchema, { targets: ['gemini-interactions-2026-05'] });
+  assert.equal(res.ok, true);
+  if (res.ok) {
+    const pointers = new Set(
+      res.artifactReport.diagnostics
+        .filter((d) => d.ruleId === 'GEMINI-INT-002' && d.classification === 'SILENT_STRIP')
+        .map((d) => d.jsonPointer),
+    );
+    for (const expected of [
+      '/minProperties',
+      '/maxProperties',
+      '/properties/name/minLength',
+      '/properties/name/maxLength',
+      '/properties/items/uniqueItems',
+      '/properties/items/contains',
+      '/properties/items/minContains',
+      '/properties/items/maxContains',
+    ]) {
+      assert.ok(pointers.has(expected), `expected SILENT_STRIP at ${expected}`);
+    }
+  }
+
+  const legacyReq = scanParsedObject(
+    {
+      model: 'gemini-3.8-flash',
+      response_mime_type: 'application/json',
+      response_schema: { type: 'object', properties: { ok: { type: 'boolean' } } },
+    },
+    { targets: ['gemini-interactions-2026-05'] },
+  );
+  assert.equal(legacyReq.ok, true);
+  if (legacyReq.ok) {
+    const int001 = legacyReq.artifactReport.diagnostics.filter((d) => d.ruleId === 'GEMINI-INT-001');
+    assert.equal(int001.length, 2, 'flags both response_mime_type and response_schema');
+  }
+});
+
+test('scanSchemaText handles empty, oversized, malformed JSON, unrecognized artifacts and empty targets safely', () => {
+  assert.deepEqual(scanSchemaText('   '), { ok: false, errorCode: 'empty' });
+  assert.deepEqual(scanSchemaText('x'.repeat(MAX_INPUT_CHARS + 1)), { ok: false, errorCode: 'too-large' });
+  const badJson = scanSchemaText('{ invalid');
+  assert.equal(badJson.ok, false);
+  if (!badJson.ok) assert.equal(badJson.errorCode, 'invalid-json');
+  assert.deepEqual(scanSchemaText('{"hello": "world"}'), { ok: false, errorCode: 'unrecognized-artifact' });
+  assert.deepEqual(scanSchemaText('[1, 2, 3]'), { ok: false, errorCode: 'unrecognized-artifact' });
+  assert.deepEqual(scanSchemaText('null'), { ok: false, errorCode: 'unrecognized-artifact' });
+
+  const emptyTargets = scanSchemaText(SCHEMA_PRESETS.ecommerce, { targets: [] });
+  assert.equal(emptyTargets.ok, true);
+  if (emptyTargets.ok) {
+    assert.equal(emptyTargets.report.targets.length, 0);
+    assert.equal(emptyTargets.report.summary.totalDiagnostics, 0);
+  }
+});
+
+test('CLI-vs-Browser Parity: identical rule IDs, classifications, modelFamily, and JSON pointers vs model-abi-diff/dist', async (t) => {
+  const candidates = [
+    process.env.MODEL_ABI_DIFF_DIST,
+    path.resolve(process.cwd(), '../model-abi-diff/dist'),
+    path.resolve(process.cwd(), '../../OSS/model-abi-diff/dist'),
+  ].filter((p): p is string => Boolean(p));
+
+  const cliRoot = candidates.find(
+    (dir) =>
+      fs.existsSync(path.join(dir, 'rules/index.js')) &&
+      fs.existsSync(path.join(dir, 'parse-object.js')),
+  );
+
+  if (!cliRoot) {
+    t.skip('Local sibling model-abi-diff/dist build not present (CI environment)');
+    return;
+  }
+
+  const cliRulesPath = path.join(cliRoot, 'rules/index.js');
+  const cliParsePath = path.join(cliRoot, 'parse-object.js');
+
+  const cliRulesMod = (await import(pathToFileURL(cliRulesPath).href)) as {
+    evaluateArtifact: typeof evaluateArtifact;
+  };
+  const cliParseMod = (await import(pathToFileURL(cliParsePath).href)) as {
+    parseArtifactObject: typeof parseArtifactObject;
+  };
+
+  const fixtures: Array<{ name: string; payload: JsonObject }> = [
+    ...SCHEMA_PRESET_IDS.map((id) => ({ name: `preset:${id}`, payload: SCHEMA_PRESET_OBJECTS[id] })),
+    { name: 'boundary:openai-depth-10', payload: nestedChain(10) },
+    { name: 'boundary:openai-depth-11', payload: nestedChain(11) },
+    {
+      name: 'boundary:anthropic-optional-vs-undeclared',
+      payload: {
+        type: 'object',
+        additionalProperties: false,
+        properties: { a: { type: 'string' }, b: { type: 'number' } },
+        required: ['a', 'undeclaredKey'],
+      },
+    },
+    {
+      name: 'boundary:gemini-legacy-request',
+      payload: {
+        model: 'gemini-2.5-pro',
+        response_mime_type: 'application/json',
+        response_schema: {
+          type: 'object',
+          properties: {
+            v: { anyOf: [{ type: 'string' }, { type: 'null' }], description: 'sibling' },
+            arr: { type: 'array', prefixItems: [{ type: 'string' }], uniqueItems: true },
+          },
+          required: ['v'],
+        },
+        tools: [
+          {
+            function_declarations: [
+              {
+                name: 'get_quote',
+                parameters: { type: 'object', properties: { sym: { type: 'string', minLength: 1 } }, required: ['sym'] },
+              },
+            ],
+          },
+        ],
+      },
+    },
+  ];
+
+  const surfaceSets: readonly (readonly ApiSurface[])[] = [DEFAULT_TARGET_SURFACES, ALL_API_SURFACES];
+
+  for (const fixture of fixtures) {
+    const browserArtifact = parseArtifactObject(fixture.payload, `${fixture.name}.json`);
+    const cliArtifact = cliParseMod.parseArtifactObject(fixture.payload, `${fixture.name}.json`);
+    assert.ok(browserArtifact && cliArtifact, `${fixture.name}: both parsers should accept fixture`);
+    assert.equal(browserArtifact.kind, cliArtifact.kind, `${fixture.name}: artifact kind mismatch`);
+    assert.equal(browserArtifact.schemas.length, cliArtifact.schemas.length, `${fixture.name}: schema count mismatch`);
+
+    for (const targets of surfaceSets) {
+      for (const assumeStrict of [false, true]) {
+        const browserReport = evaluateArtifact(browserArtifact, targets, { assumeStrict });
+        const cliReport = cliRulesMod.evaluateArtifact(cliArtifact, targets, { assumeStrict });
+
+        assert.deepEqual(
+          diagnosticSignature(browserReport.diagnostics),
+          diagnosticSignature(cliReport.diagnostics),
+          `${fixture.name} [surfaces=${targets.length}, assumeStrict=${assumeStrict}]: diagnostic parity mismatch`,
+        );
+
+        assert.deepEqual(
+          browserReport.schemas.map((s) => s.metrics),
+          cliReport.schemas.map((s) => s.metrics),
+          `${fixture.name}: complexity metrics parity mismatch`,
+        );
+      }
+    }
+  }
+
+  // Also verify complexity metrics helper directly on depth-11 stress fixture
+  assert.equal(analyzeSchemaComplexity(SCHEMA_PRESET_OBJECTS.stress).maxDepth, 11);
+});

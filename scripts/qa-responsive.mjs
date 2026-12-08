@@ -12,6 +12,7 @@ import { ORIGIN, launchBrowser, overflowOf, siteContext } from './qa/harness.mjs
 import { run as runTokenCost } from './e2e/token-cost.mjs';
 import { run as runAutograd } from './e2e/neural-autograd.mjs';
 import { run as runMerkle } from './e2e/merkle-verifier.mjs';
+import { run as runSchemaValidator } from './e2e/schema-validator.mjs';
 
 const DIST = path.resolve(process.cwd(), 'dist');
 const SHOT_DIR = path.resolve(process.cwd(), 'qa-screenshots');
@@ -109,12 +110,15 @@ try {
   await checkMatrixPage('zh-desktop-light-guide', '/zh/guides/persian-english-token-economics/', { width: 1440, height: 900, scheme: 'light', lang: 'zh', dir: 'ltr' });
   await checkMatrixPage('ja-tablet-dark-roadmap', '/ja/roadmap/', { width: 768, height: 1024, scheme: 'dark', lang: 'ja', dir: 'ltr' });
 
-  // 2. Full interactive E2E suites for all 3 browser instruments (EN + FA RTL + mobile)
+  // 2. Full interactive E2E suites for all 4 browser instruments (EN + FA RTL + mobile + light/dark)
   await checkInteractiveTool('token-cost', runTokenCost, 'en', 1440, 'light', 'en-light-1440-token-cost.png');
   await checkInteractiveTool('token-cost', runTokenCost, 'fa', 1280, 'dark');
   await checkInteractiveTool('neural-autograd', runAutograd, 'en', 1440, 'dark', 'en-dark-1440-autograd.png');
   await checkInteractiveTool('merkle-verifier', runMerkle, 'en', 1440, 'light', 'en-light-1440-merkle.png');
   await checkInteractiveTool('merkle-verifier', runMerkle, 'fa', 375, 'light');
+  await checkInteractiveTool('schema-validator', runSchemaValidator, 'en', 1440, 'light', 'en-light-1440-schema-validator.png');
+  await checkInteractiveTool('schema-validator', runSchemaValidator, 'en', 1440, 'dark', 'en-dark-1440-schema-validator.png');
+  await checkInteractiveTool('schema-validator', runSchemaValidator, 'fa', 375, 'light', 'fa-light-375-schema-validator.png');
 } finally {
   await browser.close();
 }
@@ -123,4 +127,4 @@ if (failures.length) {
   console.error(`\nPLAYWRIGHT QA FAILED (${failures.length} failure(s)):\n- ${failures.join('\n- ')}`);
   process.exit(1);
 }
-console.log(`\nPLAYWRIGHT QA PASSED: ${passed}/${passed} checks passed (10-language/RTL/CJK responsive matrix + WCAG 2.2 AA axe + strict CSP + UK PECR opt-in + all 3 interactive E2E instruments).`);
+console.log(`\nPLAYWRIGHT QA PASSED: ${passed}/${passed} checks passed (10-language/RTL/CJK responsive matrix + WCAG 2.2 AA axe + strict CSP + UK PECR opt-in + all 4 interactive E2E instruments).`);
