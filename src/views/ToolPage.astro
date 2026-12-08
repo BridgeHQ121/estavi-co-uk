@@ -1,6 +1,6 @@
 ---
 /**
- * Frame shared by the three live instruments: page head, the instrument itself (slot),
+ * Frame shared by the live instruments: page head, the instrument itself (slot),
  * methodology, engine source and the related guide. Each instrument view lives in src/views/tools/.
  */
 import { getEntry } from 'astro:content';
@@ -8,6 +8,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import TokenCostView from './tools/TokenCostView.astro';
 import AutogradView from './tools/AutogradView.astro';
 import MerkleView from './tools/MerkleView.astro';
+import SchemaValidatorView from './tools/SchemaValidatorView.astro';
 import { localePath, type Lang } from '../lib/locales.ts';
 import { t } from '../lib/i18n/index.ts';
 import { REPO_URL } from '../lib/site.ts';
@@ -22,7 +23,14 @@ const { lang, slug } = Astro.props;
 const tool = toolBySlug(slug) as ToolEntry;
 if (!tool || tool.status !== 'live') throw new Error(`Unknown live tool: ${slug}`);
 const d = t(lang);
-const copy = tool.id === 'token-cost' ? d.tokenCost : tool.id === 'neural-autograd' ? d.autograd : d.merkle;
+const copyByTool = {
+  'token-cost': d.tokenCost,
+  'neural-autograd': d.autograd,
+  'merkle-verifier': d.merkle,
+  'schema-validator': d.schemaValidator,
+} as const;
+const copy = copyByTool[tool.id as keyof typeof copyByTool];
+if (!copy) throw new Error(`Missing dictionary copy for live tool: ${tool.id}`);
 const reg = d.registry[tool.id];
 const path = toolPath(tool);
 const image = `/og/${tool.id}.png`;
@@ -72,6 +80,7 @@ const schema = [
     {tool.id === 'token-cost' && <TokenCostView lang={lang} />}
     {tool.id === 'neural-autograd' && <AutogradView lang={lang} />}
     {tool.id === 'merkle-verifier' && <MerkleView lang={lang} />}
+    {tool.id === 'schema-validator' && <SchemaValidatorView lang={lang} />}
   </div>
 
   <section class="wrap section tool-notes" aria-labelledby="how-title">

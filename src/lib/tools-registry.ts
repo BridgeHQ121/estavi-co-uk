@@ -62,7 +62,15 @@ export const TOOLS: readonly ToolEntry[] = [
   },
   { id: 'context-budgeter', fig: '04', status: 'planned', tags: ['context window', 'RAG'] },
   { id: 'attention-heads', fig: '05', status: 'planned', tags: ['attention', 'softmax'] },
-  { id: 'schema-validator', fig: '06', status: 'planned', tags: ['JSON Schema', 'structured output'] },
+  {
+    id: 'schema-validator',
+    fig: '06',
+    status: 'live',
+    slug: 'schema-validator',
+    engine: 'src/lib/engines/schema-validator.ts',
+    since: '2026-12-08',
+    tags: ['JSON Schema', 'MCP', 'OpenAI', 'Anthropic', 'Gemini'],
+  },
   { id: 'token-bucket', fig: '07', status: 'planned', tags: ['rate limiting', '429'] },
 ];
 

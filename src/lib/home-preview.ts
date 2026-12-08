@@ -3,6 +3,7 @@
  * the numbers drawn at build time are exactly the ones the browser continues from.
  */
 import type { DatasetId } from './engines/autograd.ts';
+import type { ApiSurface } from './engines/schema-validator.ts';
 
 export const TRAIN_PREVIEW = {
   dataset: 'xor' as DatasetId,
@@ -61,3 +62,28 @@ export function sparkPath(losses: readonly number[], w: number, h: number, top: 
 export function scatterXY(x: readonly number[]): [number, number] {
   return [Number((50 + x[0] * 46).toFixed(2)), Number((50 - x[1] * 46).toFixed(2))];
 }
+
+/** Concise, unambiguous API surface labels for the homepage FIG. 06 preview rows. */
+export const SCHEMA_PREVIEW_SURFACE_LABELS: Readonly<Record<ApiSurface, string>> = {
+  'openai-responses-strict': 'OpenAI Responses',
+  'openai-chat-strict': 'OpenAI Chat',
+  'anthropic-messages-output-config': 'Anthropic Output',
+  'anthropic-tools-strict': 'Anthropic Tools',
+  'gemini-interactions-2026-05': 'Gemini Interactions',
+  'gemini-generate-content-legacy': 'Gemini Legacy',
+};
+
+/** Compact JSON Schema used in the homepage FIG. 06 live preview (identical in every language). */
+export const SCHEMA_PREVIEW_DEFAULT = JSON.stringify(
+  {
+    type: 'object',
+    additionalProperties: false,
+    properties: {
+      sku: { type: 'string', minLength: 3 },
+      note: { type: 'string' },
+    },
+    required: ['sku'],
+  },
+  null,
+  2,
+);

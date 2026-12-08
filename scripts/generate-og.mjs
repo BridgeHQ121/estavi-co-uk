@@ -57,7 +57,7 @@ const CARDS = [
     fig: 'ESTAVI WORKSHOP · LONDON',
     titleLine1: 'Interactive AI &amp; Systems',
     titleLine2: 'Engineering Instruments',
-    sub: 'Token &amp; Cost Comparator · Neural Autograd Lab · SHA-256 Merkle Proof Verifier',
+    sub: 'Token Comparator · Autograd Lab · Merkle Verifier · Schema ABI Validator',
     badge: 'MIT OPEN SOURCE · 10 LANGUAGES · BROWSER-ONLY',
   },
   {
@@ -83,6 +83,14 @@ const CARDS = [
     titleLine2: '&amp; Proof Verifier',
     sub: 'RFC 6962 domain separation, inclusion proofs &amp; live tamper propagation via Web Crypto',
     badge: 'CLIENT-SIDE · WEB CRYPTO API · ESTAVI.CO.UK',
+  },
+  {
+    id: 'schema-validator',
+    fig: 'FIG. 06 · ESTAVI WORKSHOP',
+    titleLine1: 'JSON Schema &amp; Structured',
+    titleLine2: 'Output ABI Validator',
+    sub: 'Catch API rejections &amp; silent keyword stripping across OpenAI, Anthropic &amp; Gemini',
+    badge: 'CLIENT-SIDE · MODEL-ABI-DIFF · ESTAVI.CO.UK',
   },
 ];
 

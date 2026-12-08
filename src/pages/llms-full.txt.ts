@@ -17,9 +17,17 @@ export const GET: APIRoute = async () => {
     '## Instruments & Methodology',
   ];
 
+  const copyByTool = {
+    'token-cost': en.tokenCost,
+    'neural-autograd': en.autograd,
+    'merkle-verifier': en.merkle,
+    'schema-validator': en.schemaValidator,
+  } as const;
+
   for (const tool of LIVE_TOOLS) {
     const reg = en.registry[tool.id];
-    const copy = tool.id === 'token-cost' ? en.tokenCost : tool.id === 'neural-autograd' ? en.autograd : en.merkle;
+    const copy = copyByTool[tool.id as keyof typeof copyByTool];
+    if (!copy) throw new Error(`Missing llms-full copy for live tool: ${tool.id}`);
     sections.push(
       '',
       `### FIG. ${tool.fig} — ${reg.name}`,

@@ -1,12 +1,13 @@
 /**
- * Home page previews. The page is complete without this module; it only makes the three small
- * previews live: a token counter, 40-step training bursts and a Merkle tamper check.
+ * Home page previews. The page is complete without this module; it only makes the four small
+ * previews live: a token counter, 40-step training bursts, a Merkle tamper check and a schema ABI scan.
  */
 import { tokenize } from '../lib/engines/tokenizer.ts';
 import { MLP, makeDataset, trainStep } from '../lib/engines/autograd.ts';
 import { buildTree, diffTrees, type MerkleTree } from '../lib/engines/merkle.ts';
-import { TRAIN_PREVIEW, scatterXY, sparkPath } from '../lib/home-preview.ts';
-import { $, $$, clear, debounce, h, numberFormat, readJson } from './dom.ts';
+import { scanSchemaText, type ScanErrorCode } from '../lib/engines/schema-validator.ts';
+import { SCHEMA_PREVIEW_SURFACE_LABELS, TRAIN_PREVIEW, scatterXY, sparkPath } from '../lib/home-preview.ts';
+import { $, $$, clear, debounce, fmt, h, numberFormat, readJson } from './dom.ts';
 
 interface HomeData {
   tokensLabel: string;
@@ -17,6 +18,11 @@ interface HomeData {
   tamperIndex: number;
   sealedRoot: string;
   chipLimit: number;
+  schemaClean: string;
+  schemaInvalid: string;
+  schemaSummary: string;
+  schemaOk: string;
+  schemaErrors: Record<ScanErrorCode, string>;
 }
 
 const data = readJson<HomeData>('home-data');
@@ -100,6 +106,64 @@ function initMerklePreview(): void {
   input.addEventListener('input', debounce(() => void render().catch(() => {}), 150));
 }
 
+function initSchemaPreview(): void {
+  const root = $('.preview-schema');
+  const input = $('#pv-schema-input') as HTMLTextAreaElement | null;
+  const rows = $('[data-pv-schema-rows]');
+  const status = $('[data-pv-schema-status]');
+  if (!root || !input || !rows || !status) return;
+
+  const render = () => {
+    const outcome = scanSchemaText(input.value);
+    clear(rows);
+    if (!outcome.ok) {
+      root.dataset.state = 'reject';
+      input.setAttribute('aria-invalid', 'true');
+      input.setAttribute('aria-describedby', 'pv-schema-status');
+      status.textContent =
+        outcome.errorCode === 'invalid-json'
+          ? data.schemaInvalid
+          : data.schemaErrors[outcome.errorCode];
+      return;
+    }
+    input.removeAttribute('aria-invalid');
+    input.removeAttribute('aria-describedby');
+    const summary = outcome.report.summary;
+    for (const row of summary.bySurface) {
+      const pills = h('span', { class: 'pv-schema-pills ltr' });
+      if (row.total === 0) {
+        pills.appendChild(h('span', { class: 'pv-schema-pill pv-pill-ok' }, data.schemaOk));
+      } else {
+        if (row.REJECT > 0) pills.appendChild(h('span', { class: 'pv-schema-pill pv-pill-reject' }, `${integer.format(row.REJECT)} REJECT`));
+        if (row.SILENT_STRIP > 0) pills.appendChild(h('span', { class: 'pv-schema-pill pv-pill-strip' }, `${integer.format(row.SILENT_STRIP)} STRIP`));
+        if (row.UNKNOWN > 0) pills.appendChild(h('span', { class: 'pv-schema-pill pv-pill-unknown' }, `${integer.format(row.UNKNOWN)} UNKNOWN`));
+      }
+      rows.appendChild(
+        h(
+          'li',
+          { class: 'pv-schema-row', 'data-pv-surface': row.apiSurface },
+          h('span', { class: 'pv-schema-provider ltr' }, SCHEMA_PREVIEW_SURFACE_LABELS[row.apiSurface]),
+          pills,
+        ),
+      );
+    }
+    const c = summary.counts;
+    root.dataset.state =
+      c.REJECT > 0 ? 'reject' : c.SILENT_STRIP > 0 ? 'strip' : c.UNKNOWN > 0 ? 'unknown' : 'clean';
+    status.textContent =
+      summary.totalDiagnostics === 0
+        ? data.schemaClean
+        : fmt(data.schemaSummary, {
+            reject: integer.format(c.REJECT),
+            strip: integer.format(c.SILENT_STRIP),
+            unknown: integer.format(c.UNKNOWN),
+          });
+  };
+
+  input.addEventListener('input', debounce(render, 150));
+}
+
 initTokenPreview();
 initTrainPreview();
 initMerklePreview();
+initSchemaPreview();

@@ -15,6 +15,9 @@ Open-source, browser-only interactive instruments for AI and systems engineering
 3. **FIG. 03 — SHA-256 Merkle Tree & Inclusion Proof Verifier** (`/tools/merkle-verifier/`)
    - Pure TypeScript engine: [`src/lib/engines/merkle.ts`](src/lib/engines/merkle.ts)
    - Real Web Crypto SHA-256 trees with RFC 6962 domain separation (`0x00` leaves / `0x01` inner nodes), live baseline seal & tamper propagation lab, and an independent JSON inclusion proof verifier.
+4. **FIG. 06 — JSON Schema & Structured Output ABI Validator** (`/tools/schema-validator/`)
+   - Pure TypeScript engine: [`src/lib/engines/schema-validator.ts`](src/lib/engines/schema-validator.ts) (browser-pure parity with [`SinaEstavi/model-abi-diff`](https://github.com/SinaEstavi/model-abi-diff))
+   - Static compatibility scanner for standalone JSON Schemas, MCP `tools/list` manifests, and provider request configs across OpenAI (Responses / Chat Completions strict), Anthropic (`output_config.format` / strict tools), and Google Gemini (Interactions `2026-05-20` / legacy `generateContent`), flagging HTTP 400 rejections, silent keyword stripping, and recursion/grammar complexity limits.
 
 ## Multilingual & Accessibility Architecture
 
