@@ -18,7 +18,7 @@ import path from 'node:path';
 import { chromium } from 'playwright-core';
 import { handle } from '../../worker/index.ts';
 
-export const ORIGIN = 'https://estavi.co.uk';
+export const ORIGIN = 'https://preview.estavi-co-uk.workers.dev';
 
 const CANDIDATES = [
   process.env.CHROME_PATH,
@@ -129,7 +129,7 @@ export async function siteContext(browser, { distDir = path.resolve('dist'), vie
         await route.fulfill({ status: 200, contentType: 'application/javascript', body: '/* beacon stub */' });
         return;
       }
-      if (url.hostname !== 'estavi.co.uk' && url.hostname !== 'www.estavi.co.uk') {
+      if (url.hostname !== 'preview.estavi-co-uk.workers.dev' && url.hostname !== 'estavi.co.uk' && url.hostname !== 'www.estavi.co.uk') {
         if (!url.protocol.startsWith('data') && !url.protocol.startsWith('blob')) report.external.push(url.href);
         await route.abort();
         return;
