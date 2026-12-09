@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import test from 'node:test';
-import { getConsolidationRedirectUrl, handle } from '../worker/index.ts';
+import { getConsolidationRedirectUrl, handle, isUnsafeRequestUrl } from '../worker/index.ts';
 import { THEME_SCRIPT, THEME_SCRIPT_HASH, buildCsp } from '../src/lib/csp.ts';
 import { LANGS, formatDate } from '../src/lib/locales.ts';
 
@@ -28,13 +28,14 @@ test('production apex and www redirect single-hop 301 to canonical sinaestavi.co
     ['https://estavi.co.uk/', 'https://sinaestavi.com/lab/tools/'],
     ['https://www.estavi.co.uk/tools/token-cost/?preset=spec', 'https://sinaestavi.com/lab/tools/token-cost/?preset=spec'],
     ['https://estavi.co.uk/tools/schema-validator/', 'https://sinaestavi.com/lab/tools/schema-validator/'],
+    ['https://estavi.co.uk/tools/token-cost/index.html', 'https://sinaestavi.com/lab/tools/token-cost/'],
     ['https://estavi.co.uk/fa/tools/schema-validator/', 'https://sinaestavi.com/lab/tools/schema-validator/'],
     ['https://estavi.co.uk/de/tools/merkle-verifier/', 'https://sinaestavi.com/lab/tools/merkle-verifier/'],
     ['https://estavi.co.uk/guides/persian-english-token-economics/', 'https://sinaestavi.com/lab/guides/persian-english-token-economics/'],
     ['https://estavi.co.uk/fa/guides/persian-english-token-economics/', 'https://sinaestavi.com/lab/fa/guides/persian-english-token-economics/'],
     ['https://estavi.co.uk/fa/', 'https://sinaestavi.com/lab/fa/'],
-    ['https://estavi.co.uk/llms.txt', 'https://sinaestavi.com/lab/llms.txt'],
-    ['https://estavi.co.uk/rss.xml', 'https://sinaestavi.com/lab/rss.xml'],
+    ['https://estavi.co.uk/llms.txt?v=1', 'https://sinaestavi.com/lab/llms.txt?v=1'],
+    ['https://estavi.co.uk/rss.xml?v=2', 'https://sinaestavi.com/lab/rss.xml?v=2'],
   ];
   for (const [from, expected] of cases) {
     assert.equal(getConsolidationRedirectUrl(new URL(from)), expected);
@@ -51,11 +52,13 @@ test('non-GET/HEAD requests return 405 and protocol-relative paths return 404', 
   assert.equal(res.status, 405);
   assert.equal(res.headers.get('allow'), 'GET, HEAD');
 
-  for (const evil of ['//evil.example/x', '/\\evil.example/x']) {
+  for (const evil of ['//evil.example/x', '/\\evil.example/x', '/tools/%5cevil', '/tools/%0d%0aSet-Cookie:a=1', '/tools/?a=1%0d%0aX:1']) {
     const blocked = await handle(new Request(`https://estavi.co.uk${evil}`), stubEnv(() => new Response('unused')));
-    assert.equal(blocked.status, 404);
+    assert.equal(blocked.status, 404, evil);
     assert.equal(blocked.headers.get('location'), null);
   }
+  // Verify raw backslash rejection directly (WHATWG Request constructor normalizes interior \ to /).
+  assert.equal(isUnsafeRequestUrl('https://estavi.co.uk/tools/x\\y', '/tools/x/y'), true);
 });
 
 test('preview hosts serve assets with noindex and disallow-all robots.txt', async () => {

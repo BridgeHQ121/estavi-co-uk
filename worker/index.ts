@@ -18,19 +18,37 @@ const GUIDE_SLUGS = new Set([
 ]);
 const LOCALE_PREFIX_RE = /^\/(?:fa|ar|es|fr|de|tr|pt|zh|ja)(\/.*)?$/i;
 
-export function isUnsafePath(pathname: string): boolean {
-  return pathname.startsWith('//') || pathname.includes('\\') || pathname.includes('\r') || pathname.includes('\n');
+export function isUnsafeRequestUrl(rawUrl: string, parsedPathname: string, parsedSearch = ''): boolean {
+  const withoutScheme = rawUrl.replace(/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\/[^/?#]*/, '');
+  const rawPath = withoutScheme.split(/[?#]/, 1)[0] ?? '';
+  for (const candidate of [rawPath, parsedPathname]) {
+    if (
+      candidate.startsWith('//') ||
+      candidate.includes('\\') ||
+      candidate.includes('\r') ||
+      candidate.includes('\n') ||
+      /%5c/i.test(candidate) ||
+      /%0[da]/i.test(candidate)
+    ) {
+      return true;
+    }
+  }
+  if (/[\r\n]|%0[da]/i.test(parsedSearch)) return true;
+  return false;
 }
 
 export function getConsolidationRedirectUrl(url: URL): string {
-  const rawPath = url.pathname;
-  const trimmed = rawPath.replace(/\/+$/, '') || '/';
+  const normalized = url.pathname.replace(/\/index\.html$/i, '') || '/';
+  const trimmed = normalized.replace(/\/+$/, '') || '/';
   const search = url.search || '';
 
-  if (trimmed === '/llms.txt') return `${CANONICAL_LAB_ORIGIN}/lab/llms.txt`;
-  if (trimmed === '/llms-full.txt') return `${CANONICAL_LAB_ORIGIN}/lab/llms-full.txt`;
+  if (trimmed === '/llms.txt') return `${CANONICAL_LAB_ORIGIN}/lab/llms.txt${search}`;
+  if (trimmed === '/llms-full.txt') return `${CANONICAL_LAB_ORIGIN}/lab/llms-full.txt${search}`;
   if (trimmed === '/rss.xml' || /^\/[a-z]{2}\/rss\.xml$/i.test(trimmed)) {
-    return `${CANONICAL_LAB_ORIGIN}/lab/rss.xml`;
+    return `${CANONICAL_LAB_ORIGIN}/lab/rss.xml${search}`;
+  }
+  if (trimmed === '/sitemap.xml') {
+    return `${CANONICAL_LAB_ORIGIN}/lab/sitemap.xml${search}`;
   }
 
   let locale = 'en';
@@ -89,7 +107,7 @@ export async function handle(request: Request, env: Env): Promise<Response> {
     return plain(405, 'Method Not Allowed\n', url.pathname, preview, { Allow: 'GET, HEAD' });
   }
 
-  if (isUnsafePath(url.pathname)) {
+  if (isUnsafeRequestUrl(request.url, url.pathname, url.search)) {
     return plain(404, isHead ? null : 'Not Found\n', url.pathname, preview);
   }
 
