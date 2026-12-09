@@ -2,7 +2,7 @@
 
 Open-source, browser-only interactive instruments for AI and systems engineering — built and maintained in London by [Sina Estavi](https://sinaestavi.com/) under the MIT licence.
 
-**Live site:** [https://estavi.co.uk/](https://estavi.co.uk/)
+**Live hosted tools:** [https://sinaestavi.com/lab/tools/](https://sinaestavi.com/lab/tools/) (`estavi.co.uk` redirects 1:1 via HTTP `301` into the unified `sinaestavi.com/lab/` studio while all tool engines remain MIT open source here).
 
 ## Instruments
 
